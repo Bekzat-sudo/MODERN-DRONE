@@ -112,15 +112,17 @@ effects, settings) and PlayMode suites (closed-loop flight of the quad and the H
 
 ## Documentation
 
-- [PROCESS.md](PROCESS.md) — flight model, link model, which numbers come from public sources and which are
-  invented, and the AI usage log.
+- [PROCESS.md](PROCESS.md) — illustrated explanation: how the drone flies, how the radio link works, which
+  numbers are real and which are invented, and how AI was used.
+- [docs/PROCESS-technical.md](docs/PROCESS-technical.md) — the same in full detail: formulas, every value with its
+  source, the AI usage log.
 - [CREDITS.md](CREDITS.md) — authors and licences of all third-party models, textures, sounds and fonts.
 - [CLAUDE.md](CLAUDE.md) — conventions for contributors (and the AI agent).
 
 ## How it was made
 
 Developed with **Claude Code** (Anthropic) as an AI pair-programmer: nearly every commit is co-authored by
-Claude. Details, tools and limitations are in the [AI usage log](PROCESS.md#4-ai-usage-log).
+Claude. Details, tools and limitations are in the [AI usage section](PROCESS.md#4-how-ai-was-used).
 
 ## Licensing and disclaimer
 
