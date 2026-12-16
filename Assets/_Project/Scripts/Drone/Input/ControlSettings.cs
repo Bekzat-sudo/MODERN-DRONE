@@ -126,7 +126,7 @@ namespace ModernDrone.Drone
 
         /// <summary>Bumped when defaults change in a way saved files must be migrated.</summary>
         public int version = CurrentVersion;
-        public const int CurrentVersion = 6;
+        public const int CurrentVersion = 7;
 
         public ControlDevice device = ControlDevice.Auto;
         [Tooltip("Display name of the preferred joystick; empty = first found.")]
@@ -302,6 +302,9 @@ namespace ModernDrone.Drone
                 s.gpThrottleMode = GamepadThrottleMode.CenterIsZero; // v5: released stick = no throttle by default
             if (s.version < 6 && s.osd != null)
                 s.osd.chargeAxis = false; // v6: off by default, Betaflight has no such element (the toggle stays)
+            // v7: the OSD moved from nine fixed slots to the character grid Betaflight's OSD tab uses, in three
+            // profiles; the saved slot layout becomes the first profile.
+            if (s.osd != null) s.osd.MigrateSlots();
             s.version = CurrentVersion;
             return s;
         }

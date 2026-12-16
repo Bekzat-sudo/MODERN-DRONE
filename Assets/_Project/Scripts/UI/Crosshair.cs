@@ -11,20 +11,16 @@ namespace ModernDrone.UI
     public static class Crosshair
     {
         public static readonly string[] StyleNames = { "Классический", "Крест", "Точка", "Кольцо", "Кольцо с точкой", "Галочка", "Уголки" };
-        public static readonly string[] ColorNames = { "Белый", "Зелёный", "Жёлтый", "Голубой", "Красный", "Чёрный" };
-        static readonly Color[] Colors =
-        {
-            Color.white, new Color(0.3f, 1f, 0.35f), new Color(1f, 0.92f, 0.2f), new Color(0.3f, 0.9f, 1f), new Color(1f, 0.25f, 0.2f), Color.black,
-        };
+        /// <summary>Colour names of the shared OSD palette (same list the OSD editor shows).</summary>
+        public static string[] ColorNames => OsdPalette.Names;
 
-        /// <summary>Draws the mark centred on <paramref name="centre"/>; <paramref name="unit"/> is the base size in pixels.</summary>
         public static void Draw(Vector2 centre, float unit, OsdSettings osd)
         {
             float s = unit * Mathf.Clamp(osd.crosshairSize, 0.3f, 3f);
             // At least 2 px: Betaflight's glyph strokes are ~2 px on a 720 x 576 frame; thinner strokes break up.
             float w = Mathf.Max(2f, s * 0.14f * Mathf.Clamp(osd.crosshairThickness, 0.3f, 4f));
             float g = s * 0.6f * Mathf.Clamp(osd.crosshairGap, 0f, 3f);
-            var c = Colors[Mathf.Clamp(osd.crosshairColor, 0, Colors.Length - 1)];
+            var c = OsdPalette.Get(osd.crosshairColor);
             c.a = Mathf.Clamp(osd.crosshairOpacity, 0.1f, 1f);
             // A black mark gets a light outline; everything else a dark one.
             var outline = osd.crosshairOutline ? (osd.crosshairColor == 5 ? new Color(1f, 1f, 1f, 0.7f * c.a) : new Color(0f, 0f, 0f, 0.8f * c.a)) : Color.clear;
