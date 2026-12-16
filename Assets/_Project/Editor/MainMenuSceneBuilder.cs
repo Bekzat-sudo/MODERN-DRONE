@@ -21,16 +21,32 @@ namespace ModernDrone.Editor
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            ProvingGroundBuilder.CreateLighting();
-            RenderSettings.fogDensity = 0.004f;
+            // A workshop at night, not the outdoor daylight the missions use: one lamp over the bench, dim ambient.
+            WorldBuilder.ConfigurePipeline();
+            RenderSettings.skybox = null;
+            RenderSettings.fog = false;
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.07f, 0.08f, 0.07f);
+            var lamp = new GameObject("Worklight").AddComponent<Light>();
+            lamp.type = LightType.Directional;
+            lamp.transform.rotation = Quaternion.Euler(58f, 28f, 0f);
+            lamp.color = new Color(1f, 0.95f, 0.86f);
+            lamp.intensity = 2.1f;
+            lamp.shadows = LightShadows.Soft;
+            var fill = new GameObject("Fill").AddComponent<Light>();
+            fill.type = LightType.Directional;
+            fill.transform.rotation = Quaternion.Euler(28f, -150f, 0f);
+            fill.color = new Color(0.55f, 0.64f, 0.72f);
+            fill.intensity = 0.35f;
+            fill.shadows = LightShadows.None;
 
-            var wood = Mat("MenuBench", new Color(0.18f, 0.19f, 0.13f), 0.12f);
-            var metal = Mat("MenuMetal", new Color(0.42f, 0.44f, 0.38f), 0.45f);
-            var dark = Mat("MenuDark", new Color(0.07f, 0.08f, 0.06f), 0.2f);
-            var paper = Mat("MenuPaper", new Color(0.52f, 0.52f, 0.40f), 0.05f);
+            var wood = Mat("MenuBench", new Color(0.13f, 0.14f, 0.10f), 0.10f);
+            var metal = Mat("MenuMetal", new Color(0.56f, 0.58f, 0.52f), 0.55f);
+            var dark = Mat("MenuDark", new Color(0.035f, 0.04f, 0.035f), 0.25f);
+            var paper = Mat("MenuPaper", new Color(0.70f, 0.68f, 0.55f), 0.03f);
             var amber = Mat("MenuAmber", new Color(0.91f, 0.64f, 0.24f), 0.3f);
-            var red = Mat("MenuRed", new Color(0.78f, 0.22f, 0.18f), 0.3f);
-            var green = Mat("MenuGreen", new Color(0.33f, 0.52f, 0.28f), 0.2f);
+            var red = Mat("MenuRed", new Color(0.72f, 0.14f, 0.11f), 0.3f);
+            var green = Mat("MenuGreen", new Color(0.26f, 0.46f, 0.22f), 0.2f);
 
             // Floor far below, so the bench reads as a table in a dark room.
             var floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
@@ -42,7 +58,7 @@ namespace ModernDrone.Editor
             var bench = GameObject.CreatePrimitive(PrimitiveType.Cube);
             bench.name = "Bench";
             bench.transform.position = new Vector3(0f, -0.06f, 0f);
-            bench.transform.localScale = new Vector3(6.4f, 0.12f, 3.6f);
+            bench.transform.localScale = new Vector3(7.8f, 0.12f, 4.6f);
             bench.GetComponent<Renderer>().sharedMaterial = wood;
 
             // ---- objects on the bench
@@ -62,6 +78,14 @@ namespace ModernDrone.Editor
             var map = Group("Map", new Vector3(-0.3f, 0f, 0.4f), MenuTarget.Campaign, "КАМПАНИЯ");
             map.transform.rotation = Quaternion.Euler(0f, -4f, 0f);
             Box(map.transform, "Paper", Vector3.up * 0.01f, new Vector3(1.7f, 0.01f, 1.15f), paper);
+            // Roads, a river and a border, so the map reads as a map from above and not as a blank sheet.
+            Box(map.transform, "Road1", new Vector3(-0.1f, 0.02f, 0.12f), new Vector3(1.6f, 0.005f, 0.03f), dark, Quaternion.Euler(0f, 7f, 0f));
+            Box(map.transform, "Road2", new Vector3(0.28f, 0.02f, -0.05f), new Vector3(0.03f, 0.005f, 1.0f), dark, Quaternion.Euler(0f, -12f, 0f));
+            Box(map.transform, "River", new Vector3(-0.35f, 0.02f, -0.3f), new Vector3(1.1f, 0.005f, 0.05f), metal, Quaternion.Euler(0f, 24f, 0f));
+            Box(map.transform, "EdgeN", new Vector3(0f, 0.02f, 0.56f), new Vector3(1.68f, 0.005f, 0.02f), metal);
+            Box(map.transform, "EdgeS", new Vector3(0f, 0.02f, -0.56f), new Vector3(1.68f, 0.005f, 0.02f), metal);
+            Box(map.transform, "EdgeW", new Vector3(-0.84f, 0.02f, 0f), new Vector3(0.02f, 0.005f, 1.13f), metal);
+            Box(map.transform, "EdgeE", new Vector3(0.84f, 0.02f, 0f), new Vector3(0.02f, 0.005f, 1.13f), metal);
             // Pins: the missions done are green, the next one amber.
             float[] px = { -0.6f, -0.25f, 0.1f, 0.45f, 0.72f };
             float[] pz = { -0.3f, 0.18f, -0.12f, 0.3f, -0.26f };
@@ -100,10 +124,10 @@ namespace ModernDrone.Editor
 
             // ---- camera: straight down over the bench, orthographic so the outlines sit square on the objects
             var cam = new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>();
-            cam.transform.position = new Vector3(0f, 4.2f, -0.75f);
-            cam.transform.rotation = Quaternion.Euler(78f, 0f, 0f);
+            cam.transform.position = new Vector3(0f, 4.0f, -0.42f);
+            cam.transform.rotation = Quaternion.Euler(84f, 0f, 0f);
             cam.orthographic = true;
-            cam.orthographicSize = 2.05f;
+            cam.orthographicSize = 1.95f;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.04f, 0.05f, 0.03f);
             cam.gameObject.AddComponent<AudioListener>();

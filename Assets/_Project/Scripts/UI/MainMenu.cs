@@ -4,6 +4,7 @@ using ModernDrone.Drone;
 using ModernDrone.Damage;
 using ModernDrone.Missions;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace ModernDrone.UI
 {
@@ -213,15 +214,17 @@ namespace ModernDrone.UI
             if (bench.left || bench.up) _spot = (_spot + _spots.Count - 1) % _spots.Count;
             if (bench.right || bench.down) _spot = (_spot + 1) % _spots.Count;
             if (bench.confirm) Open(_spots[_spot].target);
-            if (Input.GetMouseButtonDown(0) && hovered >= 0) Open(_spots[hovered].target);
+            var mouse = Mouse.current;
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame && hovered >= 0) Open(_spots[hovered].target);
         }
 
         /// <summary>Index of the object under the mouse, or -1.</summary>
         int HoveredSpot()
         {
             var cam = Camera.main;
-            if (cam == null) return -1;
-            var ray = cam.ScreenPointToRay(Input.mousePosition);
+            var mouse = Mouse.current;
+            if (cam == null || mouse == null) return -1;
+            var ray = cam.ScreenPointToRay(mouse.position.ReadValue());
             if (!Physics.Raycast(ray, out var hit, 100f, ~0, QueryTriggerInteraction.Collide)) return -1;
             var spot = hit.collider.GetComponentInParent<MenuHotspot>();
             return spot != null ? _spots.IndexOf(spot) : -1;
