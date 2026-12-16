@@ -52,7 +52,7 @@ abstract gameplay value — see [PROCESS.md](PROCESS.md).
 
 ```bash
 git lfs install
-git clone https://github.com/Bekzat-sudo/MODERN-DRONE.git
+git clone https://github.com/KIngOFsta/MODERN-DRONE.git
 ```
 
 1. Open the folder in Unity Hub with Unity 6000.6.2f1.
