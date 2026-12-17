@@ -9,11 +9,13 @@ out by Tools/glb_extract_textures.py so Unity compresses them.
   Blender (UI, MCP or background):  exec(open("Tools/Blender/menu_props.py").read(), {"OUT": "<folder>"})
   blender -b --factory-startup --python Tools/Blender/menu_props.py -- <out folder>
 
-Out: bench.glb, map.glb, mat.glb, goggles.glb, radio.glb, wrench.glb, logbook.glb, estop.glb, screwdriver.glb
+Out: bench.glb, map.glb, mat.glb, goggles.glb, radio.glb, wrench.glb, logbook.glb, estop.glb, screwdriver.glb,
+receiver.glb
 
 Reference sizes (catalogue figures): 2300 x 1400 mm (planks 140 mm); map sheet 520 x 368 mm (B3-ish); A2 cutting mat 600 x 450 mm; A4 book 210 x 297 mm;
 combination wrench 19 mm ~ 260 mm long; analog FPV box goggles ~185 x 85 x 70 mm; 16-channel gimbal radio
-(TX16S class) ~190 x 150 mm without antenna; emergency-stop enclosure 100 x 100 mm with a 40 mm mushroom head.
+(TX16S class) ~190 x 150 mm without antenna; emergency-stop enclosure 100 x 100 mm with a 40 mm mushroom head; portable transistor radio ~220 x 130 x 55 mm
+(FM 88-108 MHz, AM 530-1610 kHz dial).
 """
 import math
 import os
@@ -606,6 +608,76 @@ def paint_screen(w=320, h=200):
     return img
 
 
+
+GLYPHS = {
+    "0": ("111", "101", "101", "101", "111"), "1": ("010", "110", "010", "010", "111"),
+    "2": ("111", "001", "111", "100", "111"), "3": ("111", "001", "111", "001", "111"),
+    "4": ("101", "101", "111", "001", "001"), "5": ("111", "100", "111", "001", "111"),
+    "6": ("111", "100", "111", "101", "111"), "7": ("111", "001", "001", "001", "001"),
+    "8": ("111", "101", "111", "101", "111"), "9": ("111", "101", "111", "001", "111"),
+    "F": ("111", "100", "110", "100", "100"), "M": ("101", "111", "111", "101", "101"),
+    "A": ("010", "101", "111", "101", "101"), "S": ("111", "100", "111", "001", "111"),
+    "W": ("101", "101", "111", "111", "101"), " ": ("000", "000", "000", "000", "000"),
+}
+
+
+def text(img, s, x, y, px, col, center=True):
+    """Tiny 3x5 pixel font (dial figures): x, y = centre (or left) of the string, px = pixel size."""
+    w = len(s) * 4 * px - px
+    x0 = x - w / 2 if center else x
+    for k, ch in enumerate(s):
+        g = GLYPHS.get(ch, GLYPHS[" "])
+        for r, row in enumerate(g):
+            for c, bit in enumerate(row):
+                if bit == "1":
+                    gx, gy = x0 + (k * 4 + c) * px, y - 2.5 * px + r * px
+                    rect(img, gx, gy, gx + px, gy + px, col)
+
+
+def paint_receiver(w=1320, h=780):
+    """Face of a portable transistor radio: speaker grille on the left, the band dial on the right."""
+    rng = np.random.default_rng(3)
+    img = np.ones((h, w, 3), np.float32) * np.array([0.80, 0.77, 0.66], np.float32)
+    img *= (0.93 + 0.08 * fbm(h, w, 8, 12, rng, 3))[..., None]
+    # perforated grille
+    gx0, gy0, gx1, gy1 = 50, 60, 610, 720
+    rect(img, gx0, gy0, gx1, gy1, (0.62, 0.62, 0.60))
+    polyline(img, [(gx0, gy0), (gx1, gy0), (gx1, gy1), (gx0, gy1), (gx0, gy0)], 5, (0.35, 0.35, 0.34))
+    step = 22
+    for j, y in enumerate(range(gy0 + 24, gy1 - 12, step)):
+        for x in range(gx0 + 24 + (11 if j % 2 else 0), gx1 - 12, step):
+            disc(img, (x, y), 6.2, (0.06, 0.06, 0.06))
+    # dial window
+    dx0, dy0, dx1, dy1 = 660, 70, 1270, 430
+    rect(img, dx0, dy0, dx1, dy1, (0.93, 0.88, 0.72))
+    polyline(img, [(dx0, dy0), (dx1, dy0), (dx1, dy1), (dx0, dy1), (dx0, dy0)], 6, (0.20, 0.20, 0.19))
+    ink, red = (0.12, 0.11, 0.10), (0.75, 0.14, 0.10)
+    left, right = dx0 + 105, dx1 - 45
+
+    def scale(y, lo, hi, major, minor, labels, colour):
+        seg(img, (left, y), (right, y), 3, colour)
+        v = lo
+        while v <= hi + 1e-6:
+            x = left + (v - lo) / (hi - lo) * (right - left)
+            big = abs((v - lo) / major - round((v - lo) / major)) < 1e-6
+            seg(img, (x, y), (x, y - (26 if big else 13)), 3 if big else 2, colour)
+            v += minor
+        for v in labels:
+            x = left + (v - lo) / (hi - lo) * (right - left)
+            text(img, str(v), x, y - 46, 5, colour)
+    scale(185, 88, 108, 4, 1, (88, 92, 96, 100, 104, 108), ink)
+    text(img, "FM", dx0 + 36, 160, 6, red)
+    scale(335, 530, 1610, 180, 60, (530, 890, 1250, 1610), (0.25, 0.30, 0.45))
+    text(img, "AM", dx0 + 36, 310, 6, red)
+    xn = left + (101.5 - 88) / 20 * (right - left)
+    seg(img, (xn, dy0 + 14), (xn, dy1 - 14), 5, red)
+    # band switch plate and labels under the dial
+    rect(img, 660, 470, 1270, 720, (0.72, 0.69, 0.58))
+    for k, lab in enumerate(("FM", "AM", "SW")):
+        text(img, lab, 700 + k * 120, 505, 5, ink)
+    return img
+
+
 # ------------------------------------------------------------------ props
 
 def build_bench():
@@ -850,10 +922,56 @@ def build_screwdriver():
     return p
 
 
+def build_receiver():
+    """Portable transistor radio lying face up (~220 x 130 x 55 mm); its lamp 'PlayLed' is lit by the menu."""
+    p = Prop("Receiver")
+    case = mat("RxCase", (0.30, 0.31, 0.22), rough=0.75)
+    chrome = mat("RxChrome", (0.84, 0.84, 0.82), metal=1.0, rough=0.25)
+    black = mat("RxBlack", (0.05, 0.05, 0.05), rough=0.6)
+    leather = mat("RxStrap", (0.30, 0.18, 0.10), rough=0.85)
+    face = mat("RxFace", image=image_from("receiver", paint_receiver()), rough=0.5)
+    led_off = mat("RxLedOff", (0.20, 0.08, 0.05), rough=0.3)
+    led_on = mat("RxLedOn", (1.0, 0.55, 0.18), rough=0.3, emit=(1.0, 0.55, 0.18), emit_strength=6.0)
+    W, H, T = 0.220, 0.130, 0.055
+    p.add("Case", bm_box(W, H, T), case, loc=(0, 0, T / 2), bevel=0.012, segs=4)
+    p.add("Face", bm_plane(W - 0.022, H - 0.022), face, loc=(0, 0, T + 0.0004), smooth="none")
+    for i, (sx, sy, x, y) in enumerate(((W - 0.016, 0.003, 0, (H - 0.019) / 2), (W - 0.016, 0.003, 0, -(H - 0.019) / 2),
+                                        (0.003, H - 0.016, (W - 0.019) / 2, 0), (0.003, H - 0.016, -(W - 0.019) / 2, 0))):
+        p.add(f"Trim{i}", bm_box(sx, sy, 0.003), chrome, loc=(x, y, T + 0.0005), bevel=0.001)
+    # tuning and volume knobs on the right-hand side of the face
+    for i, (x, y, r) in enumerate(((0.080, -0.036, 0.015), (0.030, -0.036, 0.011))):
+        p.add(f"Knob{i}", bm_cyl(r, 0.012, 32), black, loc=(x, y, T + 0.006), bevel=0.002, segs=3)
+        p.add(f"KnobCap{i}", bm_cyl(r * 0.62, 0.002, 32), chrome, loc=(x, y, T + 0.0125), bevel=0.0006)
+        p.add(f"KnobMark{i}", bm_box(0.0016, r * 0.8, 0.0015), chrome, loc=(x, y + r * 0.45, T + 0.0122))
+    # lamp over the dial: dark glass, lit while a song plays
+    p.add("LedBase", bm_cyl(0.0048, 0.003, 20), led_off, loc=(0.096, 0.050, T + 0.0015), bevel=0.0008)
+    p.add("PlayLed", bm_cyl(0.0042, 0.0036, 20), led_on, loc=(0.096, 0.050, T + 0.0022), bevel=0.0012)
+    # telescopic antenna hinged at the top-right corner, half extended across the bench
+    hinge = (W / 2 - 0.012, H / 2 - 0.004, T - 0.010)
+    p.add("AntHinge", bm_cyl(0.005, 0.012, 16), chrome, loc=hinge, rot=(0, math.pi / 2, 0), bevel=0.001)
+    ang = math.radians(58)
+    d = Vector((math.cos(ang), math.sin(ang), -0.06)).normalized()
+    pos, r = Vector(hinge), 0.0034
+    for k, ln in enumerate((0.060, 0.055, 0.050, 0.045)):
+        mid = pos + d * (ln / 2)
+        rot = Vector((0, 0, 1)).rotation_difference(d).to_euler()
+        p.add(f"Ant{k}", bm_cyl(r, ln, 12), chrome, loc=mid, rot=rot)
+        pos = pos + d * ln
+        r *= 0.8
+    p.add("AntTip", bm_sphere(0.003), chrome, loc=pos, smooth="all")
+    # carry strap off the left-hand side
+    pts = [(-W / 2 + 0.010, 0.035), (-W / 2 - 0.020, 0.040), (-W / 2 - 0.045, 0.020), (-W / 2 - 0.050, -0.010),
+           (-W / 2 - 0.040, -0.035), (-W / 2 - 0.015, -0.042), (-W / 2 + 0.010, -0.035)]
+    p.add("Strap", bm_ribbon(pts, 0.014, 0.003), leather, smooth="none")
+    for i, y in enumerate((0.035, -0.035)):
+        p.add(f"Lug{i}", bm_box(0.010, 0.008, 0.012), chrome, loc=(-W / 2 + 0.002, y, 0.010), bevel=0.0015)
+    return p
+
+
 # ------------------------------------------------------------------ run
 
 BUILDERS = [build_bench, build_map, build_mat, build_goggles, build_radio, build_wrench, build_logbook, build_estop,
-            build_screwdriver]
+            build_screwdriver, build_receiver]
 
 reset()
 written = []
@@ -865,7 +983,8 @@ for build in BUILDERS:
 
 # lay the props out on the bench as the menu does (real metres; the scene builder places them in Unity)
 LAYOUT = {"Map": (0.02, 0.18, -4), "Mat": (-0.58, 0.04, 3), "Goggles": (-0.76, -0.42, 8), "Radio": (-0.30, -0.42, -6),
-          "Wrench": (0.24, -0.42, 24), "Logbook": (0.64, 0.15, -9), "EStop": (0.74, -0.43, 0), "Screwdriver": (0.00, -0.16, 20)}
+          "Wrench": (0.24, -0.42, 24), "Logbook": (0.71, 0.15, -9), "EStop": (0.74, -0.43, 0), "Screwdriver": (0.00, -0.16, 20),
+          "Receiver": (0.43, 0.24, 6)}
 for name, (x, y, yaw) in LAYOUT.items():
     props[name].root.location = (x, y, 0)
     props[name].root.rotation_euler = (0, 0, math.radians(yaw))

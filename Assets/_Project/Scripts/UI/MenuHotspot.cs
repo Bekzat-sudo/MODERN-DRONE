@@ -11,7 +11,8 @@ namespace ModernDrone.UI
         Controls,
         Settings,
         Log,
-        Quit
+        Quit,
+        Music
     }
 
     /// <summary>

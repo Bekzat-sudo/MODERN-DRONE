@@ -11,12 +11,12 @@ namespace ModernDrone.UI
     /// <summary>
     /// Main menu: the pilot's workbench seen from above. Every section of the game is an object on the table — the
     /// drone (hangar), the map (campaign), the goggles (proving ground), the transmitter (controls), the wrench
-    /// (settings), the log book and the power switch. Each object is outlined so it reads as interactive, with its
+    /// (settings), the radio (music), the log book and the power switch. Each object is outlined so it reads as interactive, with its
     /// caption on hover and a status line along the bottom; picking one opens its screen over the bench.
     /// </summary>
     public sealed class MainMenu : MonoBehaviour
     {
-        enum MenuScreen { Bench, Campaign, Hangar, Settings, Log }
+        enum MenuScreen { Bench, Campaign, Hangar, Settings, Log, Music }
 
         [Header("Hangar")]
         [SerializeField] DroneConfig[] droneModels = new DroneConfig[0];
@@ -42,6 +42,8 @@ namespace ModernDrone.UI
         readonly MenuGui _gui = new MenuGui();
         readonly List<MenuHotspot> _spots = new List<MenuHotspot>();
         SettingsMenu _settings;
+        MusicMenu _music;
+        GameObject _playLed;
         Hangar _hangar;
         MenuScreen _screen = MenuScreen.Bench;
         int _spot;
@@ -50,6 +52,7 @@ namespace ModernDrone.UI
         void Awake()
         {
             _settings = new SettingsMenu(_gui);
+            _music = new MusicMenu(_gui);
             CollectHotspots();
         }
 
@@ -156,6 +159,10 @@ namespace ModernDrone.UI
                 case MenuTarget.Log:
                     _screen = MenuScreen.Log;
                     break;
+                case MenuTarget.Music:
+                    _music.Open();
+                    _screen = MenuScreen.Music;
+                    break;
                 case MenuTarget.Quit:
                     GameScenes.Quit();
                     break;
@@ -175,9 +182,14 @@ namespace ModernDrone.UI
         void Update()
         {
             if (_mission < 0) _mission = NextMission();
+            UpdateRadioLight();
 
             switch (_screen)
             {
+                case MenuScreen.Music:
+                    _music.Update();
+                    if (_music.Closed) BackToBench();
+                    return;
                 case MenuScreen.Hangar:
                     _hangar.Update();
                     if (_gui.ReadNav().back) BackToBench();
@@ -218,6 +230,21 @@ namespace ModernDrone.UI
             if (mouse != null && mouse.leftButton.wasPressedThisFrame && hovered >= 0) Open(_spots[hovered].target);
         }
 
+        /// <summary>The radio's lamp is lit while a song plays (it plays on behind the menus and into the missions).</summary>
+        void UpdateRadioLight()
+        {
+            if (_playLed == null)
+            {
+                foreach (var spot in _spots)
+                    if (spot != null && spot.target == MenuTarget.Music)
+                        foreach (var child in spot.GetComponentsInChildren<Transform>(true))
+                            if (child.name == "PlayLed") _playLed = child.gameObject;
+                if (_playLed == null) return;
+            }
+            bool on = MusicPlayer.Running && MusicPlayer.Instance.IsPlaying;
+            if (_playLed.activeSelf != on) _playLed.SetActive(on);
+        }
+
         /// <summary>Index of the object under the mouse, or -1.</summary>
         int HoveredSpot()
         {
@@ -248,6 +275,12 @@ namespace ModernDrone.UI
             {
                 UiTheme.Fill(new Rect(0, 0, w, h), UiTheme.Scrim);
                 _settings.Draw(new Rect(0, 0, w, h));
+                return;
+            }
+            if (_screen == MenuScreen.Music)
+            {
+                UiTheme.Fill(new Rect(0, 0, w, h), UiTheme.Scrim);
+                _music.Draw(new Rect(0, 0, w, h));
                 return;
             }
 
@@ -343,6 +376,17 @@ namespace ModernDrone.UI
                         ("ПОПЫТОК", Attempts().ToString(), false),
                         ("ЛУЧШИЙ СЧЁТ", BestScore().ToString(), BestScore() > 0),
                     });
+                case MenuTarget.Music:
+                {
+                    var radio = MusicPlayer.Instance;
+                    var track = radio.CurrentTrack;
+                    int songs = radio.Tracks.Count;
+                    return ("РАДИО", songs > 0 && radio.PlaylistTitle.Length > 0 ? radio.PlaylistTitle : "СВОЙ ПЛЕЙЛИСТ", new[]
+                    {
+                        ("ИГРАЕТ", track != null ? track.title : radio.IsActive ? "загрузка…" : "тишина", radio.IsPlaying),
+                        ("ПЕСЕН", songs > 0 ? songs.ToString() : "ссылки нет", false),
+                    });
+                }
                 case MenuTarget.Quit:
                     return ("ВЫХОД", "ЗАВЕРШИТЬ РАБОТУ", new[]
                     {

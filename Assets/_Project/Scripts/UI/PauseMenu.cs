@@ -8,24 +8,27 @@ namespace ModernDrone.UI
 {
     /// <summary>
     /// In-game pause (Pause binding: Esc / View): a side panel over the frozen feed with the task's state (drone,
-    /// targets, time) and the actions resume, settings, restart, main menu.
+    /// targets, time) and the actions resume, settings, radio (music), restart, main menu.
     /// </summary>
     public sealed class PauseMenu : MonoBehaviour
     {
         readonly MenuGui _gui = new MenuGui();
         readonly List<MenuRow> _rows = new List<MenuRow>();
         SettingsMenu _settings;
+        MusicMenu _music;
         MissionController _mission;
-        bool _inSettings;
+        bool _inSettings, _inMusic;
         int _selected;
         int _openedFrame = -1;
 
         void Awake()
         {
             _settings = new SettingsMenu(_gui);
+            _music = new MusicMenu(_gui);
             // The item names say what they do; the state above them carries the numbers, so no captions here.
             _rows.Add(MenuRow.Button("Продолжить", Resume));
             _rows.Add(MenuRow.Button("Настройки", () => { _settings.Open(); _inSettings = true; }));
+            _rows.Add(MenuRow.Button("Радио", () => { _music.Open(); _inMusic = true; }, MusicNow));
             _rows.Add(MenuRow.Button("Перезапустить", GameScenes.Reload));
             _rows.Add(MenuRow.Header(""));
             _rows.Add(new MenuRow("Главное меню") { Activate = () => GameScenes.Load(GameScenes.MainMenu), Danger = true });
@@ -47,6 +50,7 @@ namespace ModernDrone.UI
                     GamePause.Set(true);
                     _selected = 0;
                     _inSettings = false;
+                    _inMusic = false;
                     _openedFrame = Time.frameCount;
                 }
                 return;
@@ -59,6 +63,12 @@ namespace ModernDrone.UI
                 if (_settings.Closed) _inSettings = false;
                 return;
             }
+            if (_inMusic)
+            {
+                _music.Update();
+                if (_music.Closed) _inMusic = false;
+                return;
+            }
 
             var nav = _gui.ReadNav();
             if (nav.back || ControlInput.WasPressed(PilotAction.Pause))
@@ -67,6 +77,14 @@ namespace ModernDrone.UI
                 return;
             }
             MenuGui.Navigate(_rows, ref _selected, nav);
+        }
+
+        /// <summary>The song playing, shortened; nothing when the radio is off (the player is not even created).</summary>
+        static string MusicNow()
+        {
+            var track = MusicPlayer.Running ? MusicPlayer.Instance.CurrentTrack : null;
+            if (track == null) return "";
+            return track.title.Length <= 28 ? track.title : track.title.Substring(0, 27) + "…";
         }
 
         void Resume()
@@ -87,6 +105,12 @@ namespace ModernDrone.UI
             {
                 UiTheme.Fill(screen, UiTheme.Scrim);
                 _settings.Draw(screen);
+                return;
+            }
+            if (_inMusic)
+            {
+                UiTheme.Fill(screen, UiTheme.Scrim);
+                _music.Draw(screen);
                 return;
             }
 

@@ -10,7 +10,7 @@ namespace ModernDrone.Editor
     /// <summary>
     /// Builds the start scene: the pilot's workbench seen from above. Every section of the game lies on the table as an
     /// object with a <see cref="MenuHotspot"/> — drone (hangar), map (campaign), goggles (proving ground), transmitter
-    /// (controls), wrench (settings), log book and the power switch.
+    /// (controls), wrench (settings), radio (music), log book and the power switch.
     /// </summary>
     public static class MainMenuSceneBuilder
     {
@@ -61,7 +61,8 @@ namespace ModernDrone.Editor
             Model(Group("Goggles", new Vector3(-0.76f, 0f, -0.42f), 8f, MenuTarget.Range, "ПОЛИГОН").transform, "goggles", Vector3.zero, 0f);
             Model(Group("Transmitter", new Vector3(-0.30f, 0f, -0.42f), -6f, MenuTarget.Controls, "УПРАВЛЕНИЕ").transform, "radio", Vector3.zero, 0f);
             Model(Group("Wrench", new Vector3(0.24f, 0f, -0.42f), 24f, MenuTarget.Settings, "НАСТРОЙКИ").transform, "wrench", Vector3.zero, 0f);
-            Model(Group("Logbook", new Vector3(0.64f, 0f, 0.15f), -9f, MenuTarget.Log, "ЖУРНАЛ").transform, "logbook", Vector3.zero, 0f);
+            Model(Group("Logbook", new Vector3(0.71f, 0f, 0.15f), -9f, MenuTarget.Log, "ЖУРНАЛ").transform, "logbook", Vector3.zero, 0f);
+            Model(Group("Radio", new Vector3(0.43f, 0f, 0.24f), 6f, MenuTarget.Music, "РАДИО").transform, "receiver", Vector3.zero, 0f);
             Model(Group("PowerSwitch", new Vector3(0.74f, 0f, -0.43f), 0f, MenuTarget.Quit, "ВЫХОД").transform, "estop", Vector3.zero, 0f);
 
             foreach (var spot in Object.FindObjectsByType<MenuHotspot>()) Fit(spot);
