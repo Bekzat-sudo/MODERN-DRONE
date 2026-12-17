@@ -179,16 +179,44 @@ namespace ModernDrone.Editor
             return copy;
         }
 
-        /// <summary>One box collider around the whole object, so the mouse picks it up and the menu can outline it.</summary>
+        /// <summary>
+        /// One box collider around the whole object, so the mouse picks it up and the menu can outline it.
+        /// The bounds are gathered in the hotspot's own space: every object on the bench is turned and scaled, and a
+        /// world-space box would come out oversized and askew, which both misplaces the outline and makes bare bench
+        /// pick up the object next to it.
+        /// </summary>
         static void Fit(MenuHotspot spot)
         {
             var renderers = spot.GetComponentsInChildren<Renderer>();
             if (renderers.Length == 0) return;
-            var b = renderers[0].bounds;
-            foreach (var r in renderers) b.Encapsulate(r.bounds);
+            var toLocal = spot.transform.worldToLocalMatrix;
+            var b = new Bounds();
+            bool first = true;
+            foreach (var r in renderers)
+            {
+                if (r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                // localBounds, not bounds: the latter is already an axis-aligned world box, and boxing it a second
+                // time in a turned frame inflates the result instead of tightening it.
+                var w = r.localBounds;
+                var m = toLocal * r.localToWorldMatrix;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = new Vector3(
+                        (i & 1) == 0 ? w.min.x : w.max.x,
+                        (i & 2) == 0 ? w.min.y : w.max.y,
+                        (i & 4) == 0 ? w.min.z : w.max.z);
+                    var p = m.MultiplyPoint3x4(corner);
+                    if (first) { b = new Bounds(p, Vector3.zero); first = false; }
+                    else b.Encapsulate(p);
+                }
+            }
+            if (first) return;
+            var scale = spot.transform.lossyScale;
+            // Flat things (map, mat) still need a box the mouse can hit: 12 cm of world height, expressed locally.
+            float minHeight = 0.12f / Mathf.Max(0.0001f, Mathf.Abs(scale.y));
             var box = spot.gameObject.AddComponent<BoxCollider>();
-            box.center = spot.transform.InverseTransformPoint(b.center);
-            box.size = new Vector3(b.size.x / spot.transform.lossyScale.x, Mathf.Max(0.12f, b.size.y), b.size.z / spot.transform.lossyScale.z);
+            box.center = b.center;
+            box.size = new Vector3(b.size.x, Mathf.Max(minHeight, b.size.y), b.size.z);
             spot.shape = box;
         }
 
