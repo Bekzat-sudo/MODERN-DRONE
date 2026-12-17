@@ -65,7 +65,9 @@ namespace ModernDrone.Editor
             Model(Group("Radio", new Vector3(0.43f, 0f, 0.24f), 6f, MenuTarget.Music, "РАДИО").transform, "receiver", Vector3.zero, 0f);
             Model(Group("PowerSwitch", new Vector3(0.74f, 0f, -0.43f), 0f, MenuTarget.Quit, "ВЫХОД").transform, "estop", Vector3.zero, 0f);
 
-            foreach (var spot in Object.FindObjectsByType<MenuHotspot>()) Fit(spot);
+            // The drone's arms run diagonally, so a box hugging their tips is sqrt(2) wider than the quad looks and
+            // its corners are empty air. Pulling it back by that factor leaves a box over the frame and the motors.
+            foreach (var spot in Object.FindObjectsByType<MenuHotspot>()) Fit(spot, spot.name == "Drone" ? 0.707f : 1f);
 
             // ---- camera: straight down over the bench, orthographic so the outlines sit square on the objects
             var cam = new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>();
@@ -185,7 +187,15 @@ namespace ModernDrone.Editor
         /// world-space box would come out oversized and askew, which both misplaces the outline and makes bare bench
         /// pick up the object next to it.
         /// </summary>
-        static void Fit(MenuHotspot spot)
+        /// <summary>A propeller of the drone, by the names the drone models use (Prop_FL and the rest).</summary>
+        static bool IsProp(Transform t)
+        {
+            for (var x = t; x != null; x = x.parent)
+                if (x.name.StartsWith("Prop", System.StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        static void Fit(MenuHotspot spot, float shrink = 1f)
         {
             var renderers = spot.GetComponentsInChildren<Renderer>();
             if (renderers.Length == 0) return;
@@ -195,6 +205,10 @@ namespace ModernDrone.Editor
             foreach (var r in renderers)
             {
                 if (r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                // Propellers sweep air, not frame: a 10" quad's props reach far past the body on every side, and a
+                // box around them is mostly empty space the mouse would still pick up. The drone is clicked by its
+                // frame, as it is picked up by hand.
+                if (IsProp(r.transform)) continue;
                 // localBounds, not bounds: the latter is already an axis-aligned world box, and boxing it a second
                 // time in a turned frame inflates the result instead of tightening it.
                 var w = r.localBounds;
@@ -216,7 +230,7 @@ namespace ModernDrone.Editor
             float minHeight = 0.12f / Mathf.Max(0.0001f, Mathf.Abs(scale.y));
             var box = spot.gameObject.AddComponent<BoxCollider>();
             box.center = b.center;
-            box.size = new Vector3(b.size.x, Mathf.Max(minHeight, b.size.y), b.size.z);
+            box.size = new Vector3(b.size.x * shrink, Mathf.Max(minHeight, b.size.y), b.size.z * shrink);
             spot.shape = box;
         }
 

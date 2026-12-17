@@ -316,7 +316,13 @@ namespace ModernDrone.UI
                     if (current)
                     {
                         float lw = UiTheme.Width(spot.label, t.caption) + UiTheme.Px(UiTheme.S4);
-                        var chip = new Rect(r.x, r.yMax + UiTheme.Px(UiTheme.S2), lw, UiTheme.Px(24f));
+                        float ch = UiTheme.Px(24f), gap = UiTheme.Px(UiTheme.S2);
+                        // Under the object by default, above it for the ones lying at the front of the bench: the
+                        // status line owns the bottom of the screen, and a label dropped into it reads as two
+                        // captions on top of each other.
+                        float cy = r.yMax + gap;
+                        if (cy + ch > h - UiTheme.Px(104f) - UiTheme.Px(UiTheme.S3)) cy = r.y - ch - gap;
+                        var chip = new Rect(r.x, cy, lw, ch);
                         UiTheme.Fill(chip, UiTheme.Accent);
                         UiTheme.Text(UiTheme.Inset(chip, UiTheme.Px(UiTheme.S2), 0f), spot.label, t.caption, UiTheme.OnAccent);
                     }
