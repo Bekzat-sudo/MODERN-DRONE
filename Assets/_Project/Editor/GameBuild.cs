@@ -60,6 +60,12 @@ namespace ModernDrone.Editor
         static bool Run()
         {
             if (!EnsureTerrains()) return false;
+            // The radio needs yt-dlp and ffmpeg; they ship with the game, and they are not in git (see .gitignore).
+            if (!MusicToolsFetch.Ensure())
+            {
+                Debug.LogError("[ModernDrone] Music tools missing; run Modern Drone/Setup/Fetch Music Tools.");
+                return false;
+            }
 
             var scenes = new List<string>();
             foreach (var s in EditorBuildSettings.scenes)

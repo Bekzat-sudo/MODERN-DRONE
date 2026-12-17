@@ -40,8 +40,11 @@
   `Art/Shaders/AnalogVideo.shader` via the URP Full Screen Pass on `Assets/Settings/PC_Renderer.asset`
   (installed by `Modern Drone/Setup/Install Video Feed Effect`). EW emitters are `SignalJammer` + `JammerStation`.
 - Music (the radio on the bench, and a row in the pause menu): `Core/MusicPlaylist.cs` (pure rules: link validation,
-  yt-dlp arguments and output, play order), `Core/MusicPlayer.cs` (playback, MP3 cache, `music.json` in
-  `persistentDataPath`), `UI/MusicMenu.cs`. yt-dlp and ffmpeg are installed by the player, never shipped with the game.
+  yt-dlp arguments and output, play order, tool search path), `Core/MusicPlayer.cs` (playback, MP3 cache, `music.json`
+  in `persistentDataPath`), `UI/MusicMenu.cs`. yt-dlp and ffmpeg ship with the game in `StreamingAssets/Tools`: they
+  are downloaded by `Editor/MusicToolsFetch.cs` (menu `Modern Drone/Setup/Fetch Music Tools`, and by `GameBuild`
+  before a CLI build) and kept out of git. ffmpeg must stay BtbN's LGPL build, not a GPL one; its licence and the
+  source URL are written beside the binaries.
 - Play mode only ticks while unfocused if `PlayerSettings.runInBackground` is on (needed for automated play checks).
 
 ## Workflow

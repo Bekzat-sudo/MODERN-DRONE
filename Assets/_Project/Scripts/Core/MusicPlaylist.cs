@@ -55,6 +55,41 @@ namespace ModernDrone.Core
         public static string MixUrl(string id) => $"{WatchUrl(id)}&list=RD{id}";
     }
 
+    /// <summary>
+    /// Where the music tools live and how yt-dlp is told to find them. The game ships yt-dlp and ffmpeg in
+    /// StreamingAssets/Tools so the radio works with nothing installed; a player who prefers their own copy points at
+    /// it in the settings, and a copy on PATH is still used when the shipped one is missing.
+    /// </summary>
+    public static class MusicTools
+    {
+        public const string Folder = "Tools";
+        public const string YtDlpName = "yt-dlp.exe";
+        public const string FfmpegName = "ffmpeg.exe";
+
+        /// <summary>
+        /// PATH for the yt-dlp process: the game's own tools first, so its ffmpeg is found before any other, then
+        /// what the system had. Empty and repeated entries are dropped, since Windows PATHs collect both.
+        /// </summary>
+        public static string SearchPath(string toolsDirectory, params string[] systemPaths)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var parts = new List<string>();
+            void Add(string entry)
+            {
+                if (string.IsNullOrWhiteSpace(entry)) return;
+                entry = entry.Trim().TrimEnd('\\', '/');
+                if (entry.Length > 0 && seen.Add(entry)) parts.Add(entry);
+            }
+            Add(toolsDirectory);
+            foreach (var path in systemPaths)
+            {
+                if (path == null) continue;
+                foreach (var entry in path.Split(';')) Add(entry);
+            }
+            return string.Join(";", parts);
+        }
+    }
+
     /// <summary>Command lines for yt-dlp and parsing of its playlist dump (https://github.com/yt-dlp/yt-dlp#readme).</summary>
     public static class YtDlpPlaylist
     {

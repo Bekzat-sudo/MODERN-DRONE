@@ -40,13 +40,15 @@ namespace ModernDrone.Core
 
         enum State { Idle, Fetching, Decoding, Playing, Paused }
 
-        const string InstallHint = "yt-dlp не найден. Установите: winget install yt-dlp.yt-dlp";
+        const string InstallHint = "yt-dlp не найден. Он идёт с игрой; если файл удалён, укажите свой путь ниже.";
         const int ListTimeoutMs = 120000;
         const int DownloadTimeoutMs = 600000;
         /// <summary>Several songs failing in a row means a broken setup, not bad songs: stop before downloading the whole list.</summary>
         const int MaxFailuresInARow = 3;
 
         static MusicPlayer _instance;
+        /// <summary>StreamingAssets/Tools, read on the main thread at start: the downloads run on their own thread.</summary>
+        static string _toolsDirectory = "";
 
         /// <summary>True once the player exists (something was played or opened); reading it creates nothing.</summary>
         public static bool Running => _instance != null;
@@ -111,6 +113,7 @@ namespace ModernDrone.Core
 
         void Awake()
         {
+            _toolsDirectory = Path.Combine(Application.streamingAssetsPath, MusicTools.Folder);
             _savePath = Path.Combine(Application.persistentDataPath, "music.json");
             _cacheDirectory = Path.Combine(Application.persistentDataPath, "MusicCache");
             _workDirectory = Path.Combine(_cacheDirectory, "work");
@@ -419,10 +422,12 @@ namespace ModernDrone.Core
 
         // ---- yt-dlp
 
-        /// <summary>The player's path, else the first yt-dlp on PATH.</summary>
+        /// <summary>The player's own path, else the copy shipped with the game, else the first yt-dlp on PATH.</summary>
         string ResolveExecutable()
         {
             if (!string.IsNullOrWhiteSpace(_saved.ytDlpPath)) return _saved.ytDlpPath.Trim();
+            string shipped = Path.Combine(_toolsDirectory, MusicTools.YtDlpName);
+            if (_toolsDirectory.Length > 0 && File.Exists(shipped)) return shipped;
             foreach (string directory in CurrentPath().Split(Path.PathSeparator))
             {
                 if (directory.Length == 0 || directory.IndexOfAny(Path.GetInvalidPathChars()) >= 0) continue;
@@ -432,8 +437,12 @@ namespace ModernDrone.Core
             return "yt-dlp";
         }
 
-        /// <summary>A running game keeps the PATH of its start; winget adds to the saved one, so read that as well.</summary>
-        static string CurrentPath() => string.Join(Path.PathSeparator.ToString(),
+        /// <summary>
+        /// The game's own tools first, so the ffmpeg shipped with it is the one yt-dlp converts with. After them the
+        /// system PATH: a running game keeps the PATH of its start, and winget writes to the saved one, so both the
+        /// user and the machine entries are read as well.
+        /// </summary>
+        static string CurrentPath() => MusicTools.SearchPath(_toolsDirectory,
             Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.User),
             Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.Machine),
             Environment.GetEnvironmentVariable("PATH"));

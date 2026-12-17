@@ -152,5 +152,33 @@ namespace ModernDrone.Tests
             q.Advance(1);
             return current;
         }
-    }
+    
+        // ---- MusicTools.SearchPath
+
+        [Test]
+        public void SearchPath_PutsTheGamesOwnToolsFirst()
+        {
+            string path = MusicTools.SearchPath(@"C:\Game\Tools", @"C:\Windows;C:\Other");
+            Assert.AreEqual(@"C:\Game\Tools;C:\Windows;C:\Other", path);
+        }
+
+        [Test]
+        public void SearchPath_DropsEmptyAndRepeatedEntries()
+        {
+            string path = MusicTools.SearchPath(@"C:\Game\Tools", @"C:\Windows;;C:\windows\", @"C:\Game\Tools;C:\New");
+            Assert.AreEqual(@"C:\Game\Tools;C:\Windows;C:\New", path);
+        }
+
+        [Test]
+        public void SearchPath_SurvivesMissingSystemPaths()
+        {
+            Assert.AreEqual(@"C:\Game\Tools", MusicTools.SearchPath(@"C:\Game\Tools", null, "", "   "));
+        }
+
+        [Test]
+        public void SearchPath_WithoutShippedToolsKeepsTheSystemPath()
+        {
+            Assert.AreEqual(@"C:\Windows", MusicTools.SearchPath("", @"C:\Windows"));
+        }
+}
 }
