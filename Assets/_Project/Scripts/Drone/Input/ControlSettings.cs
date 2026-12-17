@@ -126,7 +126,7 @@ namespace ModernDrone.Drone
 
         /// <summary>Bumped when defaults change in a way saved files must be migrated.</summary>
         public int version = CurrentVersion;
-        public const int CurrentVersion = 7;
+        public const int CurrentVersion = 8;
 
         public ControlDevice device = ControlDevice.Auto;
         [Tooltip("Display name of the preferred joystick; empty = first found.")]
@@ -157,8 +157,8 @@ namespace ModernDrone.Drone
         [Header("Keyboard + mouse")]
         [Tooltip("Virtual stick deflection per pixel of mouse movement.")]
         public float mouseSensitivity = 0.002f;
-        [Tooltip("Speed at which the virtual stick returns to centre, per second (0 = holds position).")]
-        public float mouseReturn = 2.5f;
+        [Tooltip("Speed at which the virtual stick returns to centre, per second (0 = holds position, centred by the middle button).")]
+        public float mouseReturn;
         [Tooltip("Mouse up = nose up (FPS style). Off = mouse forward pitches the nose down.")]
         public bool mousePitchUpIsNoseUp = true;
         public bool mouseInvertRoll;
@@ -305,6 +305,11 @@ namespace ModernDrone.Drone
             // v7: the OSD moved from nine fixed slots to the character grid Betaflight's OSD tab uses, in three
             // profiles; the saved slot layout becomes the first profile.
             if (s.osd != null) s.osd.MigrateSlots();
+            // v8: the virtual stick no longer springs back on its own. At the old 2.5 per second the spring ate the
+            // input faster than it built up - holding half deflection needed 625 px/s of mouse movement without
+            // pause - so the mouse could only ever flick the drone. It now holds where the pilot leaves it, as a
+            // stick with the springs out, and the middle button centres it.
+            if (s.version < 8 && Mathf.Approximately(s.mouseReturn, 2.5f)) s.mouseReturn = 0f;
             s.version = CurrentVersion;
             return s;
         }

@@ -160,7 +160,7 @@ namespace ModernDrone.UI
             _rows.Add(MenuRow.Header("Мышь — тангаж и крен (виртуальный стик)"));
             _rows.Add(MenuRow.Slider("Чувствительность наклонов", () => S.mouseSensitivity * 1000f, v => S.mouseSensitivity = v / 1000f, 0.25f, 10f, 0.25f, "0.00"));
             _rows.Add(MenuRow.Slider("Возврат в центр, /с", () => S.mouseReturn, v => S.mouseReturn = v, 0f, 10f, 0.5f, "0.0"));
-            _rows[_rows.Count - 1].Note = "Как быстро виртуальный стик сам возвращается в центр. 0 — держит положение, как стик без пружины.";
+            _rows[_rows.Count - 1].Note = "Как быстро виртуальный стик сам возвращается в центр. 0 — держит положение, как стик со снятыми пружинами; центр по средней кнопке мыши. Большое значение съедает ввод быстрее, чем он набирается, и мышью получается только дёргать.";
             _rows.Add(MenuRow.Choice("Тангаж: мышь вверх", new[] { "нос вниз (как стик FPV)", "нос вверх" }, () => S.mousePitchUpIsNoseUp ? 1 : 0, v => S.mousePitchUpIsNoseUp = v == 1));
             _rows.Add(MenuRow.Toggle("Инверсия крена", () => S.mouseInvertRoll, v => S.mouseInvertRoll = v));
             _rows.Add(MenuRow.Header("Клавиатура"));

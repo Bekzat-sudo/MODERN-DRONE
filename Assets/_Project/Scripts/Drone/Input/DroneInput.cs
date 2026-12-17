@@ -245,13 +245,8 @@ namespace ModernDrone.Drone
             {
                 _heldThrottle += mouse.scroll.ReadValue().y * 0.0005f;
 
-                // Mouse is a virtual stick for pitch/roll: movement deflects it, it springs back to centre.
-                Vector2 delta = mouse.delta.ReadValue();
-                _mouseStick.x += delta.x * s.mouseSensitivity;
-                _mouseStick.y += delta.y * s.mouseSensitivity;
-                if (s.mouseReturn > 0f)
-                    _mouseStick = Vector2.MoveTowards(_mouseStick, Vector2.zero, s.mouseReturn * Time.deltaTime);
-                _mouseStick = Vector2.ClampMagnitude(_mouseStick, 1f);
+                // Mouse is a virtual stick for pitch/roll: movement deflects it, the middle button centres it.
+                _mouseStick = VirtualStick.Step(_mouseStick, mouse.delta.ReadValue(), s.mouseSensitivity, s.mouseReturn, Time.deltaTime);
                 if (mouse.middleButton.wasPressedThisFrame) _mouseStick = Vector2.zero;
             }
             _heldThrottle = Mathf.Clamp01(_heldThrottle);
