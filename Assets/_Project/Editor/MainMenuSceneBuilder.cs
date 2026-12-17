@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using ModernDrone.UI;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -40,91 +41,34 @@ namespace ModernDrone.Editor
             fill.intensity = 0.35f;
             fill.shadows = LightShadows.None;
 
-            var wood = Mat("MenuBench", new Color(0.13f, 0.14f, 0.10f), 0.10f);
-            var metal = Mat("MenuMetal", new Color(0.56f, 0.58f, 0.52f), 0.55f);
-            var dark = Mat("MenuDark", new Color(0.035f, 0.04f, 0.035f), 0.25f);
-            var paper = Mat("MenuPaper", new Color(0.70f, 0.68f, 0.55f), 0.03f);
-            var amber = Mat("MenuAmber", new Color(0.91f, 0.64f, 0.24f), 0.3f);
-            var red = Mat("MenuRed", new Color(0.72f, 0.14f, 0.11f), 0.3f);
-            var green = Mat("MenuGreen", new Color(0.26f, 0.46f, 0.22f), 0.2f);
-
             // Floor far below, so the bench reads as a table in a dark room.
             var floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
             floor.name = "Floor";
             floor.transform.position = new Vector3(0f, -1.4f, 0f);
             floor.transform.localScale = new Vector3(4f, 1f, 4f);
-            floor.GetComponent<Renderer>().sharedMaterial = dark;
+            floor.GetComponent<Renderer>().sharedMaterial = Mat("MenuDark", new Color(0.035f, 0.04f, 0.035f), 0.25f);
 
-            var bench = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            bench.name = "Bench";
-            bench.transform.position = new Vector3(0f, -0.06f, 0f);
-            bench.transform.localScale = new Vector3(7.8f, 0.12f, 4.6f);
-            bench.GetComponent<Renderer>().sharedMaterial = wood;
+            // Models from Tools/Blender/menu_props.py, real size in metres; positions below are metres on the bench
+            // (x to the right, z away from the pilot) and the whole bench is scaled by BenchScale.
+            Model(null, "bench", Vector3.zero, 0f);
+            Model(null, "mat", new Vector3(-0.58f, 0f, 0.04f), 3f);
+            Model(null, "screwdriver", new Vector3(0.00f, 0f, -0.16f), 20f);
+            Model(null, Parts + "Bat_LiPo4500.glb", new Vector3(0.38f, 0f, -0.10f), 100f);
 
-            // ---- objects on the bench
-
-            var drone = Group("Drone", new Vector3(-2.15f, 0f, 0.35f), MenuTarget.Hangar, "АНГАР");
-            for (int i = 0; i < 4; i++)
-            {
-                float a = 45f + i * 90f;
-                var dir = Quaternion.Euler(0f, a, 0f) * Vector3.forward;
-                Box(drone.transform, $"Arm{i}", dir * 0.26f + Vector3.up * 0.05f, new Vector3(0.05f, 0.03f, 0.52f), metal, Quaternion.Euler(0f, a, 0f));
-                Cyl(drone.transform, $"Prop{i}", dir * 0.5f + Vector3.up * 0.08f, new Vector3(0.34f, 0.004f, 0.34f), metal);
-            }
-            Box(drone.transform, "Body", Vector3.up * 0.09f, new Vector3(0.22f, 0.1f, 0.3f), dark);
-            Box(drone.transform, "Camera", new Vector3(0f, 0.12f, 0.16f), new Vector3(0.08f, 0.08f, 0.1f), amber, Quaternion.Euler(-25f, 0f, 0f));
-            Box(drone.transform, "Warhead", new Vector3(0f, 0.05f, -0.2f), new Vector3(0.16f, 0.1f, 0.22f), green);
-
-            var map = Group("Map", new Vector3(-0.3f, 0f, 0.4f), MenuTarget.Campaign, "КАМПАНИЯ");
-            map.transform.rotation = Quaternion.Euler(0f, -4f, 0f);
-            Box(map.transform, "Paper", Vector3.up * 0.01f, new Vector3(1.7f, 0.01f, 1.15f), paper);
-            // Roads, a river and a border, so the map reads as a map from above and not as a blank sheet.
-            Box(map.transform, "Road1", new Vector3(-0.1f, 0.02f, 0.12f), new Vector3(1.6f, 0.005f, 0.03f), dark, Quaternion.Euler(0f, 7f, 0f));
-            Box(map.transform, "Road2", new Vector3(0.28f, 0.02f, -0.05f), new Vector3(0.03f, 0.005f, 1.0f), dark, Quaternion.Euler(0f, -12f, 0f));
-            Box(map.transform, "River", new Vector3(-0.35f, 0.02f, -0.3f), new Vector3(1.1f, 0.005f, 0.05f), metal, Quaternion.Euler(0f, 24f, 0f));
-            Box(map.transform, "EdgeN", new Vector3(0f, 0.02f, 0.56f), new Vector3(1.68f, 0.005f, 0.02f), metal);
-            Box(map.transform, "EdgeS", new Vector3(0f, 0.02f, -0.56f), new Vector3(1.68f, 0.005f, 0.02f), metal);
-            Box(map.transform, "EdgeW", new Vector3(-0.84f, 0.02f, 0f), new Vector3(0.02f, 0.005f, 1.13f), metal);
-            Box(map.transform, "EdgeE", new Vector3(0.84f, 0.02f, 0f), new Vector3(0.02f, 0.005f, 1.13f), metal);
-            // Pins: the missions done are green, the next one amber.
-            float[] px = { -0.6f, -0.25f, 0.1f, 0.45f, 0.72f };
-            float[] pz = { -0.3f, 0.18f, -0.12f, 0.3f, -0.26f };
-            for (int i = 0; i < px.Length; i++)
-                Cyl(map.transform, $"Pin{i}", new Vector3(px[i], 0.03f, pz[i]), new Vector3(0.05f, 0.02f, 0.05f), i < 3 ? green : i == 3 ? amber : metal);
-
-            var goggles = Group("Goggles", new Vector3(-1.95f, 0f, -1.05f), MenuTarget.Range, "ПОЛИГОН");
-            Box(goggles.transform, "Shell", Vector3.up * 0.06f, new Vector3(0.6f, 0.12f, 0.3f), dark);
-            Cyl(goggles.transform, "LensL", new Vector3(-0.14f, 0.13f, 0f), new Vector3(0.16f, 0.01f, 0.16f), metal);
-            Cyl(goggles.transform, "LensR", new Vector3(0.14f, 0.13f, 0f), new Vector3(0.16f, 0.01f, 0.16f), metal);
-            Box(goggles.transform, "Strap", new Vector3(0f, 0.02f, -0.24f), new Vector3(0.5f, 0.02f, 0.2f), dark);
-
-            var radio = Group("Transmitter", new Vector3(-0.55f, 0f, -1.1f), MenuTarget.Controls, "УПРАВЛЕНИЕ");
-            Box(radio.transform, "Case", Vector3.up * 0.07f, new Vector3(0.72f, 0.14f, 0.42f), dark);
-            Cyl(radio.transform, "StickL", new Vector3(-0.18f, 0.16f, -0.04f), new Vector3(0.1f, 0.02f, 0.1f), metal);
-            Cyl(radio.transform, "StickR", new Vector3(0.18f, 0.16f, -0.04f), new Vector3(0.1f, 0.02f, 0.1f), metal);
-            Box(radio.transform, "Screen", new Vector3(0f, 0.15f, 0.1f), new Vector3(0.22f, 0.01f, 0.12f), amber);
-            Box(radio.transform, "Antenna", new Vector3(0f, 0.1f, 0.3f), new Vector3(0.04f, 0.04f, 0.3f), metal, Quaternion.Euler(14f, 0f, 0f));
-
-            var wrench = Group("Wrench", new Vector3(1.35f, 0f, -1.0f), MenuTarget.Settings, "НАСТРОЙКИ");
-            wrench.transform.rotation = Quaternion.Euler(0f, 24f, 0f);
-            Box(wrench.transform, "Shaft", Vector3.up * 0.02f, new Vector3(0.08f, 0.03f, 0.62f), metal);
-            Box(wrench.transform, "HeadA", new Vector3(0f, 0.02f, 0.34f), new Vector3(0.2f, 0.03f, 0.1f), metal);
-            Box(wrench.transform, "HeadB", new Vector3(0f, 0.02f, -0.34f), new Vector3(0.16f, 0.03f, 0.14f), metal);
-
-            var log = Group("Logbook", new Vector3(1.95f, 0f, 0.5f), MenuTarget.Log, "ЖУРНАЛ");
-            log.transform.rotation = Quaternion.Euler(0f, -9f, 0f);
-            Box(log.transform, "Cover", Vector3.up * 0.02f, new Vector3(0.62f, 0.04f, 0.84f), paper);
-            Box(log.transform, "Clip", new Vector3(0f, 0.05f, 0.34f), new Vector3(0.24f, 0.02f, 0.08f), metal);
-
-            var power = Group("PowerSwitch", new Vector3(2.75f, 0f, -1.2f), MenuTarget.Quit, "ВЫХОД");
-            Box(power.transform, "Plate", Vector3.up * 0.015f, new Vector3(0.26f, 0.03f, 0.26f), dark);
-            Cyl(power.transform, "Button", Vector3.up * 0.05f, new Vector3(0.14f, 0.03f, 0.14f), red);
+            var drone = Group("Drone", new Vector3(-0.58f, 0f, 0.04f), 45f, MenuTarget.Hangar, "АНГАР");
+            Model(drone.transform, DroneModel, new Vector3(0f, 0.0035f + 0.105f, 0f), 0f); // resting on the mat, on its legs
+            Model(Group("Map", new Vector3(0.02f, 0f, 0.18f), -4f, MenuTarget.Campaign, "КАМПАНИЯ").transform, "map", Vector3.zero, 0f);
+            Model(Group("Goggles", new Vector3(-0.76f, 0f, -0.42f), 8f, MenuTarget.Range, "ПОЛИГОН").transform, "goggles", Vector3.zero, 0f);
+            Model(Group("Transmitter", new Vector3(-0.30f, 0f, -0.42f), -6f, MenuTarget.Controls, "УПРАВЛЕНИЕ").transform, "radio", Vector3.zero, 0f);
+            Model(Group("Wrench", new Vector3(0.24f, 0f, -0.42f), 24f, MenuTarget.Settings, "НАСТРОЙКИ").transform, "wrench", Vector3.zero, 0f);
+            Model(Group("Logbook", new Vector3(0.64f, 0f, 0.15f), -9f, MenuTarget.Log, "ЖУРНАЛ").transform, "logbook", Vector3.zero, 0f);
+            Model(Group("PowerSwitch", new Vector3(0.74f, 0f, -0.43f), 0f, MenuTarget.Quit, "ВЫХОД").transform, "estop", Vector3.zero, 0f);
 
             foreach (var spot in Object.FindObjectsByType<MenuHotspot>()) Fit(spot);
 
             // ---- camera: straight down over the bench, orthographic so the outlines sit square on the objects
             var cam = new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>();
-            cam.transform.position = new Vector3(0f, 4.0f, -0.42f);
+            cam.transform.position = new Vector3(0f, 4.0f, -0.42f - 0.06f * BenchScale); // frame centred 6 cm towards the pilot
             cam.transform.rotation = Quaternion.Euler(84f, 0f, 0f);
             cam.orthographic = true;
             cam.orthographicSize = 1.95f;
@@ -150,39 +94,88 @@ namespace ModernDrone.Editor
 
         // ---------------------------------------------------------------- helpers
 
-        static GameObject Group(string name, Vector3 position, MenuTarget target, string label)
+        /// <summary>Real metres on the bench to scene units: the camera frames ~1.9 x 1.1 m of the 2.3 x 1.4 m top.</summary>
+        const float BenchScale = 3.6f;
+        const string Models = "Assets/_Project/Art/Models/Menu/";
+        const string Parts = "Assets/_Project/Art/Models/Parts/";
+        const string DroneModel = "Assets/_Project/Art/Models/FPV_NonStop/nonstop.glb";
+
+        static GameObject Group(string name, Vector3 metres, float yaw, MenuTarget target, string label)
         {
             var go = new GameObject(name);
-            go.transform.position = position;
+            go.transform.position = metres * BenchScale;
+            go.transform.rotation = Quaternion.Euler(0f, -yaw, 0f);
             var spot = go.AddComponent<MenuHotspot>();
             spot.target = target;
             spot.label = label;
             return go;
         }
 
-        static GameObject Box(Transform parent, string name, Vector3 localPos, Vector3 size, Material mat, Quaternion? rot = null)
+        /// <summary>
+        /// Places a .glb at real size. Blender's top view (x right, y away) comes out of glTF turned half a turn about
+        /// the vertical, so every model gets 180 degrees on top of its yaw (counter-clockwise from above, as in Blender).
+        /// </summary>
+        static GameObject Model(Transform parent, string name, Vector3 metres, float yaw)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = name;
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = localPos;
-            go.transform.localRotation = rot ?? Quaternion.identity;
-            go.transform.localScale = size;
-            go.GetComponent<Renderer>().sharedMaterial = mat;
-            Object.DestroyImmediate(go.GetComponent<Collider>());
+            string path = name.EndsWith(".glb") ? name : Models + name + ".glb";
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (asset == null)
+            {
+                Debug.LogError($"[ModernDrone] Menu model missing: {path} (run Tools/Blender/menu_props.py)");
+                return null;
+            }
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(asset);
+            if (parent != null) go.transform.SetParent(parent, false);
+            go.transform.localPosition = metres * BenchScale;
+            go.transform.localRotation = Quaternion.Euler(0f, 180f - yaw, 0f);
+            go.transform.localScale = Vector3.one * BenchScale;
+            foreach (var r in go.GetComponentsInChildren<Renderer>())
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++) mats[i] = Lit(mats[i]);
+                r.sharedMaterials = mats;
+            }
             return go;
         }
 
-        static GameObject Cyl(Transform parent, string name, Vector3 localPos, Vector3 size, Material mat)
+        static readonly Dictionary<Material, Material> LitCopies = new Dictionary<Material, Material>();
+
+        /// <summary>
+        /// URP Lit copy of a glTF material that has only colours (and at most a base-colour / emission map). In this
+        /// scene the glTF shader graphs render such materials white: factor and base map are lost, only textured
+        /// metallic-roughness materials (the drone) come through. Others are left as imported.
+        /// </summary>
+        static Material Lit(Material src)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            go.name = name;
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = localPos;
-            go.transform.localScale = size;
-            go.GetComponent<Renderer>().sharedMaterial = mat;
-            Object.DestroyImmediate(go.GetComponent<Collider>());
-            return go;
+            if (src == null || !src.shader.name.StartsWith("Shader Graphs/glTF")) return src;
+            foreach (var other in new[] { "normalTexture", "metallicRoughnessTexture", "occlusionTexture" })
+                if (src.HasProperty(other) && src.GetTexture(other) != null) return src;
+            if (LitCopies.TryGetValue(src, out var copy) && copy != null) return copy;
+
+            string model = System.IO.Path.GetFileNameWithoutExtension(AssetDatabase.GetAssetPath(src));
+            string dir = MatDir + "Menu";
+            if (!AssetDatabase.IsValidFolder(dir)) AssetDatabase.CreateFolder(MatDir.TrimEnd('/'), "Menu");
+            string path = $"{dir}/{model}_{src.name.Replace('/', '_')}.mat";
+            copy = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (copy == null)
+            {
+                copy = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                AssetDatabase.CreateAsset(copy, path);
+            }
+            copy.SetColor("_BaseColor", src.HasProperty("baseColorFactor") ? src.GetColor("baseColorFactor") : Color.white);
+            copy.SetTexture("_BaseMap", src.HasProperty("baseColorTexture") ? src.GetTexture("baseColorTexture") : null);
+            copy.SetFloat("_Metallic", src.HasProperty("metallicFactor") ? src.GetFloat("metallicFactor") : 0f);
+            copy.SetFloat("_Smoothness", 1f - (src.HasProperty("roughnessFactor") ? src.GetFloat("roughnessFactor") : 1f));
+            var emit = src.HasProperty("emissiveFactor") ? src.GetColor("emissiveFactor") : Color.black;
+            var emitMap = src.HasProperty("emissiveTexture") ? src.GetTexture("emissiveTexture") : null;
+            bool glows = emitMap != null || emit.maxColorComponent > 0.001f;
+            copy.SetColor("_EmissionColor", glows ? emit : Color.black);
+            copy.SetTexture("_EmissionMap", emitMap);
+            if (glows) copy.EnableKeyword("_EMISSION"); else copy.DisableKeyword("_EMISSION");
+            copy.globalIlluminationFlags = glows ? MaterialGlobalIlluminationFlags.RealtimeEmissive : MaterialGlobalIlluminationFlags.EmissiveIsBlack;
+            EditorUtility.SetDirty(copy);
+            LitCopies[src] = copy;
+            return copy;
         }
 
         /// <summary>One box collider around the whole object, so the mouse picks it up and the menu can outline it.</summary>

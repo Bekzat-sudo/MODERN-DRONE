@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using UnityEditor;
 using UnityEngine;
 
@@ -24,8 +25,42 @@ namespace ModernDrone.Editor
             EditorApplication.Exit(ok ? 0 : 1);
         }
 
+        /// <summary>
+        /// Terrain data is generated, not in git (see TerrainBootstrap), and that bootstrap is skipped in batch mode:
+        /// a command-line build of a fresh clone or worktree would otherwise ship mission scenes with no ground.
+        /// </summary>
+        static bool EnsureTerrains()
+        {
+            var missing = MissingTerrains();
+            if (missing.Count == 0) return true;
+            Debug.Log($"[ModernDrone] Terrain data missing or not linked for {string.Join(", ", missing)}: rebuilding all scenes before the build.");
+            MainMenuSceneBuilder.RebuildAll();
+            missing = MissingTerrains();
+            if (missing.Count == 0) return true;
+            Debug.LogError($"[ModernDrone] Terrain data still missing after the rebuild: {string.Join(", ", missing)}. Aborting the build.");
+            return false;
+        }
+
+        static List<string> MissingTerrains()
+        {
+            var missing = new List<string>();
+            foreach (var s in EditorBuildSettings.scenes)
+            {
+                if (!s.enabled) continue;
+                string name = Path.GetFileNameWithoutExtension(s.path);
+                if (!name.StartsWith("Mission_") && name != "ProvingGround") continue;
+                string terrain = Path.Combine(Path.GetDirectoryName(s.path) ?? "", name + "_Terrain.asset").Replace('\\', '/');
+                // Missing, or regenerated elsewhere with a new GUID the committed scene does not point at.
+                string guid = File.Exists(terrain) ? AssetDatabase.AssetPathToGUID(terrain) : "";
+                if (string.IsNullOrEmpty(guid) || !File.ReadAllText(s.path).Contains(guid)) missing.Add(name);
+            }
+            return missing;
+        }
+
         static bool Run()
         {
+            if (!EnsureTerrains()) return false;
+
             var scenes = new List<string>();
             foreach (var s in EditorBuildSettings.scenes)
                 if (s.enabled) scenes.Add(s.path);
