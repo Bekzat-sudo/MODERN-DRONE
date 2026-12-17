@@ -269,6 +269,7 @@ namespace ModernDrone.Editor
             MissionSceneBuilder.BuildMission07();
             MissionSceneBuilder.BuildMission08();
             MissionSceneBuilder.BuildMission09();
+            MissionMapBuilder.BuildAll();   // the campaign map is read back out of the scenes just built
             Build();
             EditorSceneManager.OpenScene(ScenePath);
         }
