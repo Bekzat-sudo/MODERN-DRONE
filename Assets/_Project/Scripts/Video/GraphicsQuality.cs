@@ -31,6 +31,7 @@ namespace ModernDrone.Video
         static float _renderScale, _shadowDistance, _lodBias;
         static int _cascades, _shadowResolution;
         static UpscalingFilterSelection _filter;
+        static bool _occlusionCulling = true;
 
         float _fps, _fpsTimer;
         int _fpsFrames;
@@ -77,7 +78,7 @@ namespace ModernDrone.Video
             ApplyScene();
         }
 
-        /// <summary>Per-scene parts: grass distance on the terrains, the sun's shadows.</summary>
+        /// <summary>Per-scene parts: grass distance on the terrains, the sun's shadows, GPU occlusion culling.</summary>
         static void ApplyScene()
         {
             var s = ControlSettings.Current;
@@ -85,6 +86,22 @@ namespace ModernDrone.Video
                 t.detailObjectDistance = GrassDistance[Mathf.Clamp(s.grassQuality, 0, 3)];
             if (RenderSettings.sun != null)
                 RenderSettings.sun.shadows = s.shadowQuality > 0 ? LightShadows.Soft : LightShadows.None;
+            // The name, not GameScenes.MainMenu: that constant lives in the UI assembly, which references this one.
+            SetOcclusionCulling(SceneManager.GetActiveScene().name != "MainMenu");
+        }
+
+        /// <summary>
+        /// GPU occlusion culling tests each object against the depth of the frame before, which suits the missions
+        /// (a terrain hides a lot) but not the menu: the workbench is seen from straight above through an
+        /// orthographic camera, and objects lying flat on the bench - the map, the wrench, the radio's case - are
+        /// close enough to the table top to be taken for hidden and dropped, leaving their outline over bare wood.
+        /// </summary>
+        static void SetOcclusionCulling(bool on)
+        {
+            var urp = Pipeline;
+            if (urp == null || _occlusionCulling == on) return;
+            _occlusionCulling = on;
+            urp.gpuResidentDrawerEnableOcclusionCullingInCameras = on;
         }
 
         static void OnCamera(ScriptableRenderContext _, Camera cam)
@@ -125,6 +142,7 @@ namespace ModernDrone.Video
             var urp = Pipeline;
             urp.renderScale = _renderScale; urp.upscalingFilter = _filter; urp.shadowDistance = _shadowDistance;
             urp.shadowCascadeCount = _cascades; urp.mainLightShadowmapResolution = _shadowResolution; QualitySettings.lodBias = _lodBias;
+            urp.gpuResidentDrawerEnableOcclusionCullingInCameras = true;
         }
     }
 }
