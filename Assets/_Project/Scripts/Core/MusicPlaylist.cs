@@ -78,6 +78,13 @@ namespace ModernDrone.Core
         public const string Folder = "Tools";
         public const string YtDlpName = "yt-dlp.exe";
         public const string FfmpegName = "ffmpeg.exe";
+        /// <summary>
+        /// yt-dlp runs YouTube's player JavaScript to work out where the audio is, and deno is the one runtime it
+        /// looks for by default (https://github.com/yt-dlp/yt-dlp/wiki/EJS). Without it, extraction falls back to
+        /// paths that miss formats and sometimes yield nothing at all, so it ships with the game as well; it is
+        /// found by name, since the tools folder leads the search path handed to yt-dlp.
+        /// </summary>
+        public const string DenoName = "deno.exe";
 
         /// <summary>
         /// PATH for the yt-dlp process: the game's own tools first, so its ffmpeg is found before any other, then

@@ -23,12 +23,15 @@ namespace ModernDrone.Editor
         const string YtDlpLicenseUrl = "https://raw.githubusercontent.com/yt-dlp/yt-dlp/master/LICENSE";
         const string FfmpegUrl = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl.zip";
         const string FfmpegSourceUrl = "https://github.com/BtbN/FFmpeg-Builds";
+        const string DenoUrl = "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip";
+        const string DenoLicenseUrl = "https://raw.githubusercontent.com/denoland/deno/main/LICENSE.md";
 
         public static string Directory => Path.Combine(Application.streamingAssetsPath, MusicTools.Folder);
         static string YtDlp => Path.Combine(Directory, MusicTools.YtDlpName);
         static string Ffmpeg => Path.Combine(Directory, MusicTools.FfmpegName);
+        static string Deno => Path.Combine(Directory, MusicTools.DenoName);
 
-        public static bool Present => File.Exists(YtDlp) && File.Exists(Ffmpeg);
+        public static bool Present => File.Exists(YtDlp) && File.Exists(Ffmpeg) && File.Exists(Deno);
 
         [MenuItem("Modern Drone/Setup/Fetch Music Tools")]
         public static void FetchMenu()
@@ -51,6 +54,15 @@ namespace ModernDrone.Editor
                     File.WriteAllText(Path.Combine(Directory, "LICENSE-yt-dlp.txt"),
                         http.GetStringAsync(YtDlpLicenseUrl).Result);
                 }
+                if (force || !File.Exists(Deno))
+                {
+                    Report("deno", 0.2f);
+                    string zip = Path.Combine(Path.GetTempPath(), "modern-drone-deno.zip");
+                    File.WriteAllBytes(zip, http.GetByteArrayAsync(DenoUrl).Result);
+                    Extract(zip, MusicTools.DenoName, Deno);
+                    File.Delete(zip);
+                    File.WriteAllText(Path.Combine(Directory, "LICENSE-deno.txt"), http.GetStringAsync(DenoLicenseUrl).Result);
+                }
                 if (force || !File.Exists(Ffmpeg))
                 {
                     Report("ffmpeg", 0.4f);
@@ -72,6 +84,7 @@ namespace ModernDrone.Editor
                 "Инструменты для радио на верстаке. Скачиваются скриптом Editor/MusicToolsFetch.cs, в git не хранятся.\n\n" +
                 $"yt-dlp — общественное достояние (Unlicense): {YtDlpUrl}\n" +
                 $"ffmpeg — сборка LGPL-3.0 без GPL-кода: {FfmpegUrl}\n" +
+                $"deno — MIT, движок JavaScript, которым yt-dlp читает плеер YouTube: {DenoUrl}\n" +
                 $"Исходный код этой сборки ffmpeg: {FfmpegSourceUrl}\n\n" +
                 "Оба файла не изменены и запускаются как отдельные программы. Их можно заменить своими копиями.\n");
             AssetDatabase.Refresh();
@@ -90,6 +103,19 @@ namespace ModernDrone.Editor
                 else if (name.Equals("LICENSE.txt", StringComparison.OrdinalIgnoreCase))
                     entry.ExtractToFile(Path.Combine(Directory, "LICENSE-ffmpeg.txt"), true);
             }
+        }
+
+        /// <summary>Pulls one named file out of an archive, wherever in it that file sits.</summary>
+        static void Extract(string zip, string name, string target)
+        {
+            using var archive = ZipFile.OpenRead(zip);
+            foreach (var entry in archive.Entries)
+                if (Path.GetFileName(entry.FullName).Equals(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    entry.ExtractToFile(target, true);
+                    return;
+                }
+            throw new FileNotFoundException($"{name} is not in {Path.GetFileName(zip)}");
         }
 
         static void Report(string what, float progress)
