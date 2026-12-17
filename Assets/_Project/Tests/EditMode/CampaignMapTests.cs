@@ -147,5 +147,53 @@ namespace ModernDrone.Tests
             Assert.AreEqual(Vector2.zero, entry.Centre);
             Assert.IsEmpty(entry.Threats);
         }
+
+        // ---------------------------------------------------------------- labels
+
+        [Test]
+        public void Labels_PushApartOnlyWhatOverlaps()
+        {
+            var tags = new[]
+            {
+                new Rect(0f, 100f, 80f, 20f),
+                new Rect(40f, 104f, 80f, 20f),   // crosses the first
+                new Rect(400f, 100f, 80f, 20f),  // far away, left alone
+            };
+            var push = CampaignMapLabels.Stack(tags, 20f);
+            Assert.AreEqual(0f, push[0]);
+            Assert.AreEqual(20f, push[1]);
+            Assert.AreEqual(0f, push[2]);
+        }
+
+        [Test]
+        public void Labels_StackThreeOnTopOfEachOther()
+        {
+            var tags = new[]
+            {
+                new Rect(0f, 100f, 80f, 20f),
+                new Rect(0f, 101f, 80f, 20f),
+                new Rect(0f, 102f, 80f, 20f),
+            };
+            var push = CampaignMapLabels.Stack(tags, 20f);
+            Assert.AreEqual(0f, push[0]);
+            Assert.AreEqual(20f, push[1]);
+            Assert.AreEqual(40f, push[2]);
+            for (int i = 0; i < tags.Length; i++)
+                for (int j = i + 1; j < tags.Length; j++)
+                {
+                    var a = new Rect(tags[i].x, tags[i].y + push[i], tags[i].width, tags[i].height);
+                    var b = new Rect(tags[j].x, tags[j].y + push[j], tags[j].width, tags[j].height);
+                    Assert.IsFalse(a.Overlaps(b), $"{i} still crosses {j}");
+                }
+        }
+
+        [Test]
+        public void Labels_OrderDoesNotDependOnTheArrayOrder()
+        {
+            var tags = new[] { new Rect(0f, 110f, 80f, 20f), new Rect(0f, 100f, 80f, 20f) };
+            var push = CampaignMapLabels.Stack(tags, 20f);
+            Assert.AreEqual(20f, push[0], "the lower label gives way");
+            Assert.AreEqual(0f, push[1]);
+        }
     }
 }

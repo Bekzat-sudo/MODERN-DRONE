@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ModernDrone.UI
@@ -95,6 +96,43 @@ namespace ModernDrone.UI
                     Mathf.Clamp(held[i].x, map.x + radius, map.xMax - radius),
                     Mathf.Clamp(held[i].y, map.y + radius, map.yMax - radius));
             return held;
+        }
+    }
+
+    public static class CampaignMapLabels
+    {
+        /// <summary>
+        /// Labels sit under their pins and would cross wherever two tasks are near each other. Each is pushed down
+        /// a line at a time until it clears the ones already placed, nearest the top first, so the order is the
+        /// same on every frame. Returns how far down each label goes.
+        /// </summary>
+        public static float[] Stack(Rect[] labels, float lineHeight)
+        {
+            var offset = new float[labels.Length];
+            var order = new int[labels.Length];
+            for (int i = 0; i < order.Length; i++) order[i] = i;
+            System.Array.Sort(order, (a, b) =>
+            {
+                int byY = labels[a].y.CompareTo(labels[b].y);
+                return byY != 0 ? byY : labels[a].x.CompareTo(labels[b].x);
+            });
+
+            var placed = new List<Rect>(labels.Length);
+            foreach (int i in order)
+            {
+                var r = labels[i];
+                for (int guard = 0; guard < labels.Length; guard++)
+                {
+                    bool clear = true;
+                    foreach (var other in placed)
+                        if (r.Overlaps(other)) { clear = false; break; }
+                    if (clear) break;
+                    r.y += lineHeight;
+                    offset[i] += lineHeight;
+                }
+                placed.Add(r);
+            }
+            return offset;
         }
     }
 

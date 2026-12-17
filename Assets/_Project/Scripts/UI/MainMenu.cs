@@ -536,6 +536,7 @@ namespace ModernDrone.UI
             float far = FarthestTarget();
             var view = new CampaignMapView(map, far);
             UiTheme.Fill(map, UiTheme.Surface);
+            DrawGround(map, view);
 
             // Rings of distance from the launch point.
             float step = CampaignMapView.RingStep(far);
@@ -560,6 +561,7 @@ namespace ModernDrone.UI
             for (int pass = 0; pass < 2; pass++)
                 for (int i = 0; i < places.Length; i++)
                     if ((i == _mission) == (pass == 1)) DrawPin(i, places[i]);
+            DrawPinLabels(places);
 
             if (Event.current.type == EventType.MouseDown && Event.current.button == 0 && map.Contains(Event.current.mousePosition))
             {
@@ -601,12 +603,45 @@ namespace ModernDrone.UI
             UiTheme.Fill(box, sel ? UiTheme.Accent : UiTheme.SurfaceRaised);
             UiTheme.Frame(box, sel ? UiTheme.Accent : edge, UiTheme.Hair(2f));
             UiTheme.Text(box, $"{i + 1:00}", t.captionCenter, ink);
+        }
 
-            string label = missionNames[Mathf.Clamp(i, 0, missionNames.Length - 1)];
-            float lw = UiTheme.Width(label, t.caption) + UiTheme.Px(12f);
-            var tag = new Rect(at.x - lw * 0.5f, box.yMax + UiTheme.Px(5f), lw, UiTheme.Px(20f));
-            if (sel) UiTheme.Fill(tag, UiTheme.AccentSurface);
-            UiTheme.Text(tag, label, t.captionCenter, sel ? UiTheme.TextPrimary : UiTheme.TextSecondary);
+        /// <summary>The ground itself, baked out of the mission terrain, under the rings and the pins.</summary>
+        static void DrawGround(Rect map, in CampaignMapView view)
+        {
+            var picture = MissionMaps.Ground;
+            float extent = MissionMaps.Book.groundExtent;
+            if (picture == null || extent <= 1f) return;
+            float side = 2f * extent * view.PixelsPerMetre;
+            var at = new Rect(view.Launch.x - side * 0.5f, view.Launch.y - side * 0.5f, side, side);
+            GUI.BeginClip(map);
+            GUI.DrawTexture(new Rect(at.x - map.x, at.y - map.y, at.width, at.height), picture);
+            GUI.EndClip();
+        }
+
+        /// <summary>Names under the pins, pushed down where two of them would cross.</summary>
+        void DrawPinLabels(Vector2[] places)
+        {
+            var t = UiTheme.T;
+            float line = UiTheme.Px(20f);
+            var tags = new Rect[places.Length];
+            for (int i = 0; i < places.Length; i++)
+            {
+                float size = UiTheme.Px(i == _mission ? 34f : 26f);
+                float w = UiTheme.Width(missionNames[Mathf.Clamp(i, 0, missionNames.Length - 1)], t.caption) + UiTheme.Px(12f);
+                tags[i] = new Rect(places[i].x - w * 0.5f, places[i].y + size * 0.5f + UiTheme.Px(5f), w, line);
+            }
+            var push = CampaignMapLabels.Stack(tags, line);
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < places.Length; i++)
+                {
+                    if ((i == _mission) != (pass == 1)) continue;
+                    var tag = tags[i];
+                    tag.y += push[i];
+                    bool sel = i == _mission;
+                    UiTheme.Fill(tag, sel ? UiTheme.AccentSurface : UiTheme.Surface);
+                    UiTheme.Text(tag, missionNames[Mathf.Clamp(i, 0, missionNames.Length - 1)], t.captionCenter,
+                        sel ? UiTheme.TextPrimary : UiTheme.TextSecondary);
+                }
         }
 
         /// <summary>The selected task: how it went, what is out there, and the way in.</summary>

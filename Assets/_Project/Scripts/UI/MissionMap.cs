@@ -65,6 +65,9 @@ namespace ModernDrone.UI
     {
         public List<MissionMapEntry> missions = new List<MissionMapEntry>();
 
+        /// <summary>Metres from the launch point to each edge of the baked ground picture; 0 when there is none.</summary>
+        public float groundExtent;
+
         public MissionMapEntry Find(string scene)
         {
             foreach (var m in missions)
@@ -98,5 +101,14 @@ namespace ModernDrone.UI
         }
 
         public static MissionMapEntry Of(string scene) => Book.Find(scene);
+
+        /// <summary>
+        /// The sector seen from above, baked out of the mission terrain by the editor: fields, dirt tracks, the
+        /// tree belts and the lie of the land. Null when it has not been built yet, and the map then draws bare.
+        /// </summary>
+        public static Texture2D Ground => _ground != null ? _ground : _ground = Resources.Load<Texture2D>(GroundName);
+
+        public const string GroundName = "MissionMapGround";
+        static Texture2D _ground;
     }
 }
