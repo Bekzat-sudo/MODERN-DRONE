@@ -150,7 +150,7 @@ namespace ModernDrone.Missions
             if (ModernDrone.Core.GamePause.IsPaused) return;
             if (ControlInput.WasPressed(PilotAction.Restart))
             {
-                SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+                LoadingScreen.Load(SceneManager.GetActiveScene().name, null, "перезапуск задачи");
                 return;
             }
             if (Phase == MissionPhase.Flying || Phase == MissionPhase.Killcam || Phase == MissionPhase.DroneLost)
@@ -161,9 +161,9 @@ namespace ModernDrone.Missions
             else if (Phase == MissionPhase.Loadout)
                 UpdateLoadout();
             else if (Phase == MissionPhase.Debrief && RestartPressed())
-                SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+                LoadingScreen.Load(SceneManager.GetActiveScene().name, null, "перезапуск задачи");
             else if (Phase == MissionPhase.Debrief && MenuPressed())
-                SceneManager.LoadScene(0); // main menu (build index 0)
+                LoadingScreen.Load("MainMenu", "ВЕРСТАК");
         }
 
         void BeginFlying()
@@ -526,9 +526,9 @@ namespace ModernDrone.Missions
             var src = _input != null ? _input.ActiveSource : InputSource.KeyboardMouse;
             // The likely next step is the primary one: retry after a failure, the menu after a success.
             if (UiTheme.Button(new Rect(r.x, by, bw, bh), "ПОВТОРИТЬ", !success, !success, ControlInput.HintFor(PilotAction.Restart, src)))
-                SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+                LoadingScreen.Load(SceneManager.GetActiveScene().name, null, "перезапуск задачи");
             if (UiTheme.Button(new Rect(r.x + bw + UiTheme.Px(UiTheme.S3), by, bw, bh), "В МЕНЮ", success, success, ControlInput.Key("Enter", "A")))
-                SceneManager.LoadScene(0);
+                LoadingScreen.Load("MainMenu", "ВЕРСТАК");
         }
     }
 }

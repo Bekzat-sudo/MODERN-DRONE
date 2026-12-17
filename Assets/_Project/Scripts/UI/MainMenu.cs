@@ -46,13 +46,16 @@ namespace ModernDrone.UI
         GameObject _playLed;
         Hangar _hangar;
         MenuScreen _screen = MenuScreen.Bench;
+        MenuSounds _sounds;
         int _spot;
+        int _sounded = -1;
         int _mission = -1;
 
         void Awake()
         {
             _settings = new SettingsMenu(_gui);
             _music = new MusicMenu(_gui);
+            _sounds = new MenuSounds(gameObject);
             CollectHotspots();
         }
 
@@ -134,6 +137,7 @@ namespace ModernDrone.UI
 
         void Open(MenuTarget target)
         {
+            _sounds?.Select(target);
             switch (target)
             {
                 case MenuTarget.Campaign:
@@ -173,6 +177,7 @@ namespace ModernDrone.UI
         {
             if (_screen == MenuScreen.Hangar && _hangar != null) _hangar.Close();
             _screen = MenuScreen.Bench;
+            _sounded = _spot; // back on the bench with the same object in hand: do not re-announce it
         }
 
         void Launch() => GameScenes.Load(missionScenes[Mathf.Clamp(_mission, 0, missionScenes.Length - 1)]);
@@ -225,6 +230,14 @@ namespace ModernDrone.UI
             var bench = _gui.ReadNav();
             if (bench.left || bench.up) _spot = (_spot + _spots.Count - 1) % _spots.Count;
             if (bench.right || bench.down) _spot = (_spot + 1) % _spots.Count;
+
+            // The hand has moved to another object: it answers in its own material.
+            if (_spot != _sounded && _spot >= 0 && _spot < _spots.Count && _spots[_spot] != null)
+            {
+                if (_sounded >= 0) _sounds.Hover(_spots[_spot].target);
+                _sounded = _spot;
+            }
+
             if (bench.confirm) Open(_spots[_spot].target);
             var mouse = Mouse.current;
             if (mouse != null && mouse.leftButton.wasPressedThisFrame && hovered >= 0) Open(_spots[hovered].target);

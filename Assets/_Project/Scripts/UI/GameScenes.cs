@@ -19,13 +19,13 @@ namespace ModernDrone.UI
         public const string Mission09 = "Mission_09";
         public const string ProvingGround = "ProvingGround";
 
-        public static void Load(string scene)
+        /// <summary>Loads a scene behind the loading screen (never blocking: see <see cref="LoadingScreen"/>).</summary>
+        public static void Load(string scene, string title = null, string note = null)
         {
-            GamePause.Set(false);
-            SceneManager.LoadScene(scene);
+            LoadingScreen.Load(scene, title, note);
         }
 
-        public static void Reload() => Load(SceneManager.GetActiveScene().name);
+        public static void Reload() => Load(SceneManager.GetActiveScene().name, null, "перезапуск задачи");
 
         public static void Quit()
         {
