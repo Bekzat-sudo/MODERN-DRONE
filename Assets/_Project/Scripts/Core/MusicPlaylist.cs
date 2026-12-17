@@ -55,6 +55,19 @@ namespace ModernDrone.Core
         public static string MixUrl(string id) => $"{WatchUrl(id)}&list=RD{id}";
     }
 
+    /// <summary>Turning what yt-dlp hands over into the samples Unity plays.</summary>
+    public static class FfmpegDecode
+    {
+        /// <summary>
+        /// Reads the container on standard input and writes bare 32-bit float samples to standard output, at the
+        /// rate the engine mixes at so nothing is resampled twice. YouTube serves Opus and AAC, neither of which
+        /// Unity decodes, which is why the song passes through ffmpeg at all
+        /// (https://docs.unity3d.com/ScriptReference/AudioType.html).
+        /// </summary>
+        public static string Arguments(int sampleRate, int channels) =>
+            $"-hide_banner -loglevel error -nostdin -i pipe:0 -vn -f f32le -acodec pcm_f32le -ar {sampleRate} -ac {channels} pipe:1";
+    }
+
     /// <summary>
     /// Where the music tools live and how yt-dlp is told to find them. The game ships yt-dlp and ffmpeg in
     /// StreamingAssets/Tools so the radio works with nothing installed; a player who prefers their own copy points at
@@ -115,6 +128,13 @@ namespace ModernDrone.Core
         /// <summary>The whole list as one JSON document, without resolving each video (takes seconds, not minutes).</summary>
         public static string ListArguments(string url) =>
             $"-J --flat-playlist --yes-playlist --ignore-errors --no-warnings --encoding utf-8 --playlist-end {MaxTracks} -- \"{url}\"";
+
+        /// <summary>
+        /// The song's container on yt-dlp's own output, for playing without keeping anything. yt-dlp fetches it
+        /// rather than ffmpeg so the cookies, headers and throttling workarounds it maintains are all in play.
+        /// </summary>
+        public static string StreamArguments(string id) =>
+            $"-f bestaudio/best --no-playlist --no-progress --no-warnings --encoding utf-8 -o - -- \"{YouTubeLinks.WatchUrl(id)}\"";
 
         /// <summary>One song as MP3 (Unity cannot decode the Opus/M4A that YouTube serves); the conversion needs ffmpeg.</summary>
         public static string DownloadArguments(string id, string directory) =>

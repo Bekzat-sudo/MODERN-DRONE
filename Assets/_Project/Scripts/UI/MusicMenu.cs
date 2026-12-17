@@ -76,6 +76,8 @@ namespace ModernDrone.UI
             _rows.Add(MenuRow.Toggle("Перемешать", () => P.Shuffle, v => P.Shuffle = v));
 
             _rows.Add(MenuRow.Header("Настройка"));
+            _rows.Add(MenuRow.Toggle("Хранить песни на диске", () => P.KeepOnDisk, v => P.KeepOnDisk = v));
+            _rows[_rows.Count - 1].Note = "Выключено — песня играет прямо из сети, на диске ничего не остаётся. Включено — сначала скачивается, зато потом играет без интернета.";
             _rows.Add(MenuRow.Text("Путь к yt-dlp", () => P.YtDlpPath, v => P.YtDlpPath = v, 260, c => c));
             _rows.Add(MenuRow.Button("Очистить кэш", P.ClearCache, () => $"{P.CacheBytes() / (1024 * 1024)} МБ"));
 

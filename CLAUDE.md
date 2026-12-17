@@ -41,7 +41,11 @@
   (installed by `Modern Drone/Setup/Install Video Feed Effect`). EW emitters are `SignalJammer` + `JammerStation`.
 - Music (the radio on the bench, and a row in the pause menu): `Core/MusicPlaylist.cs` (pure rules: link validation,
   yt-dlp arguments and output, play order, tool search path), `Core/MusicPlayer.cs` (playback, MP3 cache, `music.json`
-  in `persistentDataPath`), `UI/MusicMenu.cs`. yt-dlp and ffmpeg ship with the game in `StreamingAssets/Tools`: they
+  in `persistentDataPath`), `Core/MusicStream.cs` + `Core/PcmRing.cs` (a song played straight off the network: yt-dlp pipes the container into
+  ffmpeg, which writes f32le that an `AudioClip` reader callback plays; nothing is written to disk unless "хранить
+  песни на диске" is on, and a stream that fails falls back to the download once), `UI/MusicMenu.cs`.
+  Unity decodes only MP3, Ogg Vorbis and WAV, so ffmpeg is what makes YouTube's Opus/AAC playable.
+  yt-dlp and ffmpeg ship with the game in `StreamingAssets/Tools`: they
   are downloaded by `Editor/MusicToolsFetch.cs` (menu `Modern Drone/Setup/Fetch Music Tools`, and by `GameBuild`
   before a CLI build) and kept out of git. ffmpeg must stay BtbN's LGPL build, not a GPL one; its licence and the
   source URL are written beside the binaries.

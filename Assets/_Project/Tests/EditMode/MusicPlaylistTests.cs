@@ -180,5 +180,81 @@ namespace ModernDrone.Tests
         {
             Assert.AreEqual(@"C:\Windows", MusicTools.SearchPath("", @"C:\Windows"));
         }
+
+        // ---- playing without keeping anything
+
+        [Test]
+        public void StreamArguments_AskYtDlpForTheSongOnItsOwnOutput()
+        {
+            string a = YtDlpPlaylist.StreamArguments("dQw4w9WgXcQ");
+            StringAssert.Contains("-o -", a);
+            StringAssert.Contains("-f bestaudio/best", a);
+            StringAssert.Contains("--no-playlist", a);
+            StringAssert.Contains("dQw4w9WgXcQ", a);
+        }
+
+        [Test]
+        public void FfmpegArguments_DecodeToTheRateTheEngineMixesAt()
+        {
+            string a = FfmpegDecode.Arguments(48000, 2);
+            StringAssert.Contains("-i pipe:0", a);
+            StringAssert.Contains("-f f32le", a);
+            StringAssert.Contains("-ar 48000", a);
+            StringAssert.Contains("-ac 2", a);
+            StringAssert.Contains("pipe:1", a);
+        }
+
+        [Test]
+        public void PcmRing_GivesBackWhatWasPutIn()
+        {
+            var ring = new PcmRing(8);
+            Assert.AreEqual(4, ring.Write(new[] { 1f, 2f, 3f, 4f }, 0, 4));
+            var got = new float[4];
+            Assert.AreEqual(4, ring.Read(got));
+            CollectionAssert.AreEqual(new[] { 1f, 2f, 3f, 4f }, got);
+            Assert.AreEqual(0, ring.Count);
+        }
+
+        [Test]
+        public void PcmRing_WrapsAroundTheEnd()
+        {
+            var ring = new PcmRing(4);
+            ring.Write(new[] { 1f, 2f, 3f }, 0, 3);
+            var two = new float[2];
+            ring.Read(two);                                   // 1, 2 out; 3 left
+            Assert.AreEqual(3, ring.Write(new[] { 4f, 5f, 6f }, 0, 3));
+            var four = new float[4];
+            Assert.AreEqual(4, ring.Read(four));
+            CollectionAssert.AreEqual(new[] { 3f, 4f, 5f, 6f }, four);
+        }
+
+        [Test]
+        public void PcmRing_FullRingHoldsTheDecoderBack()
+        {
+            var ring = new PcmRing(2);
+            Assert.AreEqual(2, ring.Write(new[] { 1f, 2f, 3f, 4f }, 0, 4));
+            Assert.AreEqual(0, ring.Free);
+            Assert.AreEqual(0, ring.Write(new[] { 5f }, 0, 1));
+        }
+
+        [Test]
+        public void PcmRing_AnUnderrunIsSilenceNotOldSound()
+        {
+            var ring = new PcmRing(8);
+            ring.Write(new[] { 1f, 2f }, 0, 2);
+            var got = new float[4];
+            Assert.AreEqual(2, ring.Read(got));
+            CollectionAssert.AreEqual(new[] { 1f, 2f, 0f, 0f }, got);
+        }
+
+        [Test]
+        public void PcmRing_ClearDropsTheSkippedSong()
+        {
+            var ring = new PcmRing(4);
+            ring.Write(new[] { 1f, 2f, 3f }, 0, 3);
+            ring.Clear();
+            Assert.AreEqual(0, ring.Count);
+            Assert.AreEqual(4, ring.Free);
+        }
 }
 }

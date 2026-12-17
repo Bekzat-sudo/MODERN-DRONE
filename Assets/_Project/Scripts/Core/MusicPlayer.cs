@@ -28,6 +28,8 @@ namespace ModernDrone.Core
             public string ytDlpPath = "";
             public float volume = 0.5f;
             public bool shuffle;
+            /// <summary>Off: songs play straight off the network and nothing is written to disk.</summary>
+            public bool keepOnDisk;
             public List<MusicTrack> tracks = new List<MusicTrack>();
         }
 
@@ -41,6 +43,8 @@ namespace ModernDrone.Core
         enum State { Idle, Fetching, Decoding, Playing, Paused }
 
         const string InstallHint = "yt-dlp не найден. Он идёт с игрой; если файл удалён, укажите свой путь ниже.";
+        /// <summary>Stereo: ffmpeg mixes whatever the song is down to it, and the bench radio is not a cinema.</summary>
+        const int StreamChannels = 2;
         const int ListTimeoutMs = 120000;
         const int DownloadTimeoutMs = 600000;
         /// <summary>Several songs failing in a row means a broken setup, not bad songs: stop before downloading the whole list.</summary>
@@ -75,6 +79,9 @@ namespace ModernDrone.Core
         Task<ProcessResult> _listing;
         string _listingUrl, _fetching;
         UnityWebRequest _decoding;
+        MusicStream _stream;
+        /// <summary>Songs the network path could not carry: each is given one try at the old download instead.</summary>
+        readonly HashSet<string> _unstreamable = new HashSet<string>();
         int _failures;
 
         public IReadOnlyList<MusicTrack> Tracks => _saved.tracks;
@@ -90,6 +97,8 @@ namespace ModernDrone.Core
 
         public string Url { get => _saved.url; set => _saved.url = value; }
         public string YtDlpPath { get => _saved.ytDlpPath; set => _saved.ytDlpPath = value; }
+        /// <summary>Keep a copy of each song, instead of playing it straight off the network.</summary>
+        public bool KeepOnDisk { get => _saved.keepOnDisk; set => _saved.keepOnDisk = value; }
 
         public float Volume
         {
@@ -250,12 +259,88 @@ namespace ModernDrone.Core
             var track = Tracks[_queue.Current];
             _fetching = track.id;
             _state = State.Fetching;
-            Status = "Загрузка: " + track.title;
-            EnsureDownload(track.id);
+            // A song already on disk is played from there - no network, and it starts at once. Everything else is
+            // played as it arrives, which is what a radio does: nothing is kept unless the pilot asked for it.
+            if (File.Exists(CachePath(track.id)))
+            {
+                Status = "";
+                StartDecode(track.id);
+                return;
+            }
+            if (_saved.keepOnDisk)
+            {
+                Status = "Загрузка: " + track.title;
+                EnsureDownload(track.id);
+                return;
+            }
+            Status = "Приём: " + track.title;
+            StartStream(track.id);
+        }
+
+        // ---- straight off the network
+
+        void StartStream(string id)
+        {
+            if (!YouTubeLinks.IsVideoId(id))
+            {
+                TrackFailed("ссылка не распознана");
+                return;
+            }
+            int rate = AudioSettings.outputSampleRate > 0 ? AudioSettings.outputSampleRate : 48000;
+            _stream = new MusicStream(ResolveExecutable(), ResolveFfmpeg(), CurrentPath(), id, rate, StreamChannels);
+        }
+
+        /// <summary>
+        /// The network path gave out. The song is fetched to disk and played from there instead, once: a stream
+        /// can fail for reasons a download survives, and the pilot should hear the song either way.
+        /// </summary>
+        void StreamFailed(string reason)
+        {
+            string id = _fetching;
+            ReleaseClip();
+            if (id != null && _unstreamable.Add(id))
+            {
+                Debug.LogWarning($"[ModernDrone] Music: {id}: {reason}; fetching it to disk instead");
+                Status = "Загрузка: " + (CurrentTrack != null ? CurrentTrack.title : id);
+                _state = State.Fetching;
+                EnsureDownload(id);
+                return;
+            }
+            TrackFailed(reason);
+        }
+
+        void PollStream()
+        {
+            if (_stream == null)
+            {
+                TrackFailed("поток не открылся");
+                return;
+            }
+            if (_stream.Error != null) { StreamFailed(_stream.Error); return; }
+            if (!_stream.Ready) return;
+            if (_stream.Ended)
+            {
+                ReleaseClip();
+                TrackFailed("тишина");
+                return;
+            }
+            var stream = _stream;
+            int rate = AudioSettings.outputSampleRate > 0 ? AudioSettings.outputSampleRate : 48000;
+            // One hour of clip for a song of unknown length: with stream set, Unity asks the callback for samples
+            // as it needs them and holds none of it, so the length costs nothing. The end of the song is the end
+            // of the stream, not the end of the clip.
+            var clip = AudioClip.Create("radio", rate * 3600, StreamChannels, rate, true, data => stream.Read(data));
+            _source.clip = clip;
+            _source.Play();
+            _state = State.Playing;
+            _failures = 0;
+            Status = "";
         }
 
         void ReleaseClip()
         {
+            _stream?.Dispose();
+            _stream = null;
             _decoding?.Dispose();
             _decoding = null;
             var clip = _source.clip;
@@ -269,9 +354,17 @@ namespace ModernDrone.Core
             if (_listing != null && _listing.IsCompleted) FinishListing();
             switch (_state)
             {
-                case State.Fetching: PollDownload(); break;
+                case State.Fetching:
+                    if (_stream != null) PollStream(); else PollDownload();
+                    break;
                 case State.Decoding: PollDecode(); break;
                 case State.Playing:
+                    if (_stream != null)
+                    {
+                        if (_stream.Error != null) { StreamFailed(_stream.Error); }
+                        else if (_stream.Ended) { _queue.Advance(1); StartCurrent(); }
+                        break;
+                    }
                     // Lost focus without runInBackground also stops the source: that must not count as the song's end.
                     if (!_source.isPlaying && (Application.isFocused || Application.runInBackground))
                     {
@@ -435,6 +528,13 @@ namespace ModernDrone.Core
                 if (File.Exists(candidate)) return candidate;
             }
             return "yt-dlp";
+        }
+
+        /// <summary>The ffmpeg shipped with the game, else whatever is on PATH.</summary>
+        string ResolveFfmpeg()
+        {
+            string shipped = Path.Combine(_toolsDirectory, MusicTools.FfmpegName);
+            return _toolsDirectory.Length > 0 && File.Exists(shipped) ? shipped : "ffmpeg";
         }
 
         /// <summary>
