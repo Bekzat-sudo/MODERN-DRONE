@@ -618,6 +618,10 @@ GLYPHS = {
     "F": ("111", "100", "110", "100", "100"), "M": ("101", "111", "111", "101", "101"),
     "A": ("010", "101", "111", "101", "101"), "S": ("111", "100", "111", "001", "111"),
     "W": ("101", "101", "111", "111", "101"), " ": ("000", "000", "000", "000", "000"),
+    "H": ("101", "101", "111", "101", "101"), "z": ("111", "001", "010", "100", "111"),
+    "k": ("101", "110", "100", "110", "101"), "-": ("000", "000", "111", "000", "000"),
+    "Э": ("111", "001", "011", "001", "111"), "Ф": ("010", "111", "101", "111", "010"),
+    "И": ("101", "101", "011", "101", "101"), "Р": ("111", "101", "111", "100", "100"),
 }
 
 
@@ -634,47 +638,78 @@ def text(img, s, x, y, px, col, center=True):
                     rect(img, gx, gy, gx + px, gy + px, col)
 
 
-def paint_receiver(w=1320, h=780):
-    """Face of a portable transistor radio: speaker grille on the left, the band dial on the right."""
+def paint_receiver(w=1600, h=940):
+    """Face of a portable receiver: perforated grille on the left, the glazed dial on the right, worn with use."""
     rng = np.random.default_rng(3)
-    img = np.ones((h, w, 3), np.float32) * np.array([0.80, 0.77, 0.66], np.float32)
-    img *= (0.93 + 0.08 * fbm(h, w, 8, 12, rng, 3))[..., None]
-    # perforated grille
-    gx0, gy0, gx1, gy1 = 50, 60, 610, 720
-    rect(img, gx0, gy0, gx1, gy1, (0.62, 0.62, 0.60))
-    polyline(img, [(gx0, gy0), (gx1, gy0), (gx1, gy1), (gx0, gy1), (gx0, gy0)], 5, (0.35, 0.35, 0.34))
-    step = 22
-    for j, y in enumerate(range(gy0 + 24, gy1 - 12, step)):
-        for x in range(gx0 + 24 + (11 if j % 2 else 0), gx1 - 12, step):
-            disc(img, (x, y), 6.2, (0.06, 0.06, 0.06))
-    # dial window
-    dx0, dy0, dx1, dy1 = 660, 70, 1270, 430
-    rect(img, dx0, dy0, dx1, dy1, (0.93, 0.88, 0.72))
-    polyline(img, [(dx0, dy0), (dx1, dy0), (dx1, dy1), (dx0, dy1), (dx0, dy0)], 6, (0.20, 0.20, 0.19))
-    ink, red = (0.12, 0.11, 0.10), (0.75, 0.14, 0.10)
-    left, right = dx0 + 105, dx1 - 45
+    ivory = np.array([0.82, 0.79, 0.68], np.float32)
+    img = np.ones((h, w, 3), np.float32) * ivory
+    img *= (0.92 + 0.10 * fbm(h, w, 10, 16, rng, 4))[..., None]          # moulded plastic, unevenly aged
+    grime = fbm(h, w, 5, 7, rng, 3)
+    blend(img, np.clip((grime - 0.55) * 1.6, 0, 1) * 0.35, (0.45, 0.42, 0.33))
 
-    def scale(y, lo, hi, major, minor, labels, colour):
+    ink, red, steel = (0.11, 0.10, 0.09), (0.74, 0.15, 0.10), (0.55, 0.55, 0.53)
+
+    # ---- speaker grille: a sunk panel of holes, each with a lit rim and a dark throat
+    gx0, gy0, gx1, gy1 = 70, 96, 735, 872
+    rect(img, gx0, gy0, gx1, gy1, (0.58, 0.56, 0.49))
+    rect(img, gx0 + 8, gy0 + 8, gx1 - 8, gy1 - 8, (0.52, 0.50, 0.44))
+    polyline(img, [(gx0, gy0), (gx1, gy0), (gx1, gy1), (gx0, gy1), (gx0, gy0)], 6, (0.30, 0.29, 0.25))
+    step = 26
+    for j, y in enumerate(range(gy0 + 30, gy1 - 18, step)):
+        for x in range(gx0 + 30 + (13 if j % 2 else 0), gx1 - 18, step):
+            disc(img, (x + 1.2, y + 1.4), 7.4, (0.72, 0.70, 0.62), 0.85)  # rim catching the bench light
+            disc(img, (x, y), 6.6, (0.05, 0.05, 0.05))
+            disc(img, (x - 1.4, y - 1.6), 3.4, (0.12, 0.12, 0.12), 0.7)
+    # a dent in the grille: the thing has been dropped
+    blend(img, np.clip(1 - ((np.arange(h)[:, None] - 300) ** 2 + (np.arange(w)[None] - 250) ** 2) / 5200, 0, 1) * 0.5,
+          (0.20, 0.20, 0.18))
+
+    # ---- dial window: the scales the needle rides over
+    dx0, dy0, dx1, dy1 = 800, 108, 1530, 520
+    rect(img, dx0, dy0, dx1, dy1, (0.94, 0.90, 0.74))
+    rect(img, dx0, dy0, dx1, dy0 + 26, (0.88, 0.84, 0.68))               # glass shading at the top edge
+    polyline(img, [(dx0, dy0), (dx1, dy0), (dx1, dy1), (dx0, dy1), (dx0, dy0)], 7, (0.18, 0.18, 0.17))
+    left, right = dx0 + 118, dx1 - 52
+
+    def scale(y, lo, hi, major, minor, labels, colour, unit):
         seg(img, (left, y), (right, y), 3, colour)
         v = lo
         while v <= hi + 1e-6:
             x = left + (v - lo) / (hi - lo) * (right - left)
             big = abs((v - lo) / major - round((v - lo) / major)) < 1e-6
-            seg(img, (x, y), (x, y - (26 if big else 13)), 3 if big else 2, colour)
+            seg(img, (x, y), (x, y - (28 if big else 14)), 3 if big else 2, colour)
             v += minor
         for v in labels:
             x = left + (v - lo) / (hi - lo) * (right - left)
-            text(img, str(v), x, y - 46, 5, colour)
-    scale(185, 88, 108, 4, 1, (88, 92, 96, 100, 104, 108), ink)
-    text(img, "FM", dx0 + 36, 160, 6, red)
-    scale(335, 530, 1610, 180, 60, (530, 890, 1250, 1610), (0.25, 0.30, 0.45))
-    text(img, "AM", dx0 + 36, 310, 6, red)
-    xn = left + (101.5 - 88) / 20 * (right - left)
-    seg(img, (xn, dy0 + 14), (xn, dy1 - 14), 5, red)
-    # band switch plate and labels under the dial
-    rect(img, 660, 470, 1270, 720, (0.72, 0.69, 0.58))
+            text(img, str(v), x, y - 50, 5, colour)
+        text(img, unit, right + 26, y - 14, 4, colour)
+
+    scale(214, 88, 108, 4, 1, (88, 92, 96, 100, 104, 108), ink, "MHz")
+    text(img, "FM", dx0 + 44, 186, 6, red)
+    scale(386, 530, 1610, 180, 60, (530, 890, 1250, 1610), (0.22, 0.27, 0.42), "kHz")
+    text(img, "AM", dx0 + 44, 358, 6, red)
+    for x in (left + 0.30 * (right - left), left + 0.62 * (right - left)):  # two stations marked in pencil
+        seg(img, (x, 228), (x, 250), 2, (0.35, 0.33, 0.30))
+
+    # ---- band plate and nameplate below the dial
+    rect(img, 800, 566, 1530, 872, (0.70, 0.67, 0.57))
+    polyline(img, [(800, 566), (1530, 566), (1530, 872), (800, 872), (800, 566)], 5, (0.40, 0.38, 0.32))
     for k, lab in enumerate(("FM", "AM", "SW")):
-        text(img, lab, 700 + k * 120, 505, 5, ink)
+        text(img, lab, 884 + k * 150, 614, 5, ink)
+        seg(img, (884 + k * 150, 648), (884 + k * 150, 664), 3, ink)
+    seg(img, (860, 700), (1480, 700), 3, (0.44, 0.42, 0.36))             # the slider's track
+    text(img, "ЭФИР-204", 930, 800, 8, (0.22, 0.21, 0.18))
+
+    # ---- wear: paint worn off the edges and around everything a hand reaches for
+    edge = np.minimum.outer(np.minimum(np.arange(h), h - 1 - np.arange(h)),
+                            np.minimum(np.arange(w), w - 1 - np.arange(w))).astype(np.float32)
+    blend(img, np.clip(1 - edge / 26, 0, 1) * 0.55, (0.62, 0.60, 0.54))
+    for _ in range(90):                                                  # scratches
+        x, y = rng.integers(40, w - 40), rng.integers(40, h - 40)
+        a = rng.random() * TAU
+        ln = 10 + rng.random() * 70
+        seg(img, (x, y), (x + ln * math.cos(a), y + ln * math.sin(a)), 1.6,
+            (0.90, 0.88, 0.80), 0.35)
     return img
 
 
@@ -923,48 +958,97 @@ def build_screwdriver():
 
 
 def build_receiver():
-    """Portable transistor radio lying face up (~220 x 130 x 55 mm); its lamp 'PlayLed' is lit by the menu."""
+    """Portable receiver lying face up (~235 x 142 x 62 mm, the VEF 202 class); its lamp 'PlayLed' is lit by the menu."""
     p = Prop("Receiver")
-    case = mat("RxCase", (0.30, 0.31, 0.22), rough=0.75)
-    chrome = mat("RxChrome", (0.84, 0.84, 0.82), metal=1.0, rough=0.25)
-    black = mat("RxBlack", (0.05, 0.05, 0.05), rough=0.6)
-    leather = mat("RxStrap", (0.30, 0.18, 0.10), rough=0.85)
+    case = mat("RxCase", (0.28, 0.29, 0.21), rough=0.72)
+    shell = mat("RxShell", (0.21, 0.22, 0.16), rough=0.78)
+    chrome = mat("RxChrome", (0.84, 0.84, 0.82), metal=1.0, rough=0.22)
+    steel = mat("RxSteel", (0.56, 0.57, 0.55), metal=1.0, rough=0.40)
+    black = mat("RxBlack", (0.05, 0.05, 0.05), rough=0.55)
+    rubber = mat("RxRubber", (0.09, 0.09, 0.09), rough=0.9)
+    leather = mat("RxStrap", (0.29, 0.17, 0.09), rough=0.85)
     face = mat("RxFace", image=image_from("receiver", paint_receiver()), rough=0.5)
     led_off = mat("RxLedOff", (0.20, 0.08, 0.05), rough=0.3)
     led_on = mat("RxLedOn", (1.0, 0.55, 0.18), rough=0.3, emit=(1.0, 0.55, 0.18), emit_strength=6.0)
-    W, H, T = 0.220, 0.130, 0.055
-    p.add("Case", bm_box(W, H, T), case, loc=(0, 0, T / 2), bevel=0.012, segs=4)
-    p.add("Face", bm_plane(W - 0.022, H - 0.022), face, loc=(0, 0, T + 0.0004), smooth="none")
-    for i, (sx, sy, x, y) in enumerate(((W - 0.016, 0.003, 0, (H - 0.019) / 2), (W - 0.016, 0.003, 0, -(H - 0.019) / 2),
-                                        (0.003, H - 0.016, (W - 0.019) / 2, 0), (0.003, H - 0.016, -(W - 0.019) / 2, 0))):
-        p.add(f"Trim{i}", bm_box(sx, sy, 0.003), chrome, loc=(x, y, T + 0.0005), bevel=0.001)
-    # tuning and volume knobs on the right-hand side of the face
-    for i, (x, y, r) in enumerate(((0.080, -0.036, 0.015), (0.030, -0.036, 0.011))):
-        p.add(f"Knob{i}", bm_cyl(r, 0.012, 32), black, loc=(x, y, T + 0.006), bevel=0.002, segs=3)
-        p.add(f"KnobCap{i}", bm_cyl(r * 0.62, 0.002, 32), chrome, loc=(x, y, T + 0.0125), bevel=0.0006)
-        p.add(f"KnobMark{i}", bm_box(0.0016, r * 0.8, 0.0015), chrome, loc=(x, y + r * 0.45, T + 0.0122))
-    # lamp over the dial: dark glass, lit while a song plays
-    p.add("LedBase", bm_cyl(0.0048, 0.003, 20), led_off, loc=(0.096, 0.050, T + 0.0015), bevel=0.0008)
-    p.add("PlayLed", bm_cyl(0.0042, 0.0036, 20), led_on, loc=(0.096, 0.050, T + 0.0022), bevel=0.0012)
-    # telescopic antenna hinged at the top-right corner, half extended across the bench
-    hinge = (W / 2 - 0.012, H / 2 - 0.004, T - 0.010)
-    p.add("AntHinge", bm_cyl(0.005, 0.012, 16), chrome, loc=hinge, rot=(0, math.pi / 2, 0), bevel=0.001)
-    ang = math.radians(58)
-    d = Vector((math.cos(ang), math.sin(ang), -0.06)).normalized()
-    pos, r = Vector(hinge), 0.0034
-    for k, ln in enumerate((0.060, 0.055, 0.050, 0.045)):
+
+    W, H, T = 0.235, 0.142, 0.062
+    p.add("Case", bm_box(W, H, T), case, loc=(0, 0, T / 2), bevel=0.011, segs=4)
+    # the two halves of the shell meet in a seam a third of the way up
+    p.add("Seam", bm_box(W + 0.0012, H + 0.0012, 0.0035), shell, loc=(0, 0, T * 0.34), bevel=0.0008)
+    for i, (sx, sy) in enumerate(((1, 1), (1, -1), (-1, 1), (-1, -1))):   # corner caps, as field gear carries
+        p.add(f"Corner{i}", bm_box(0.026, 0.026, T * 0.52), steel,
+              loc=(sx * (W / 2 - 0.012), sy * (H / 2 - 0.012), T * 0.26), bevel=0.004, segs=3)
+    p.add("Face", bm_plane(W - 0.024, H - 0.024), face, loc=(0, 0, T + 0.0005), smooth="none")
+
+    # grille: the holes are in the paint, so only the frame and the ribs stand over it
+    gw, gh, gx = 0.098, 0.115, -0.051
+    for i, (sx, sy, x, y) in enumerate(((gw + 0.007, 0.0030, gx, gh / 2), (gw + 0.007, 0.0030, gx, -gh / 2),
+                                        (0.0030, gh + 0.007, gx + gw / 2, 0), (0.0030, gh + 0.007, gx - gw / 2, 0))):
+        p.add(f"GrilleFrame{i}", bm_box(sx, sy, 0.0030), chrome, loc=(x, y, T + 0.0012), bevel=0.0008)
+    for i in range(3):
+        p.add(f"Rib{i}", bm_box(gw - 0.006, 0.0018, 0.0012), chrome,
+              loc=(gx, (i - 1) * gh / 3.4, T + 0.0011), bevel=0.0004)
+
+    # dial: glazed window in a chrome bezel, with the needle standing over the printed scale
+    dw, dh, dx, dy = 0.104, 0.058, 0.057, 0.030
+    for i, (sx, sy, x, y) in enumerate(((dw + 0.008, 0.0035, dx, dy + dh / 2), (dw + 0.008, 0.0035, dx, dy - dh / 2),
+                                        (0.0035, dh + 0.008, dx + dw / 2, dy), (0.0035, dh + 0.008, dx - dw / 2, dy))):
+        p.add(f"Bezel{i}", bm_box(sx, sy, 0.0040), chrome, loc=(x, y, T + 0.0016), bevel=0.0010)
+    needle_x = dx - dw / 2 + 0.0165 + 0.62 * (dw - 0.0245)                # over 101.5 MHz on the painted scale
+    p.add("Needle", bm_box(0.0018, dh - 0.006, 0.0014), mat("RxNeedle", (0.76, 0.13, 0.09), rough=0.35),
+          loc=(needle_x, dy, T + 0.0026))
+    p.add("NeedleCarrier", bm_box(0.0075, 0.0055, 0.0022), chrome, loc=(needle_x, dy + dh / 2 - 0.004, T + 0.0028),
+          bevel=0.0006)
+
+    # knobs: volume and tone on the face, the tuning wheel standing out of the right-hand edge
+    for i, (x, y, r) in enumerate(((0.095, -0.044, 0.0155), (0.050, -0.044, 0.0120))):
+        p.add(f"Knob{i}", bm_cyl(r, 0.013, 32), black, loc=(x, y, T + 0.0062), bevel=0.0022, segs=3)
+        p.add(f"KnobGrip{i}", bm_cyl(r * 1.02, 0.004, 16), black, loc=(x, y, T + 0.0075))
+        p.add(f"KnobCap{i}", bm_cyl(r * 0.60, 0.0022, 32), chrome, loc=(x, y, T + 0.0130), bevel=0.0006)
+        p.add(f"KnobMark{i}", bm_box(0.0016, r * 0.80, 0.0016), chrome, loc=(x, y + r * 0.45, T + 0.0128))
+    p.add("TuneWheel", bm_cyl(0.026, 0.011, 40), black, loc=(W / 2 - 0.004, -0.012, T * 0.56),
+          rot=(0, math.pi / 2, 0), bevel=0.0016, segs=3)
+    for i in range(14):                                                   # the wheel's knurling
+        a = TAU * i / 14
+        p.add(f"Knurl{i}", bm_box(0.0011, 0.0011, 0.0112), black,
+              loc=(W / 2 - 0.004, -0.012 + 0.0258 * math.cos(a), T * 0.56 + 0.0258 * math.sin(a)),
+              rot=(0, math.pi / 2, 0))
+
+    # band slider and the two sockets a headset goes into
+    p.add("BandLever", bm_box(0.0085, 0.012, 0.0070), chrome, loc=(0.026, -0.029, T + 0.0040), bevel=0.0014)
+    for i, y in enumerate((0.030, 0.050)):
+        p.add(f"Socket{i}", bm_cyl(0.0042, 0.004, 16), black, loc=(-W / 2 + 0.001, y, T * 0.45),
+              rot=(0, math.pi / 2, 0), bevel=0.0008)
+
+    # lamp beside the dial: dark glass, lit while a song plays
+    p.add("LedBase", bm_cyl(0.0052, 0.0032, 20), led_off, loc=(0.110, 0.063, T + 0.0016), bevel=0.0008)
+    p.add("PlayLed", bm_cyl(0.0044, 0.0038, 20), led_on, loc=(0.110, 0.063, T + 0.0024), bevel=0.0012)
+
+    # telescopic whip hinged at the top-right corner, half drawn out across the bench
+    hinge = (W / 2 - 0.016, H / 2 - 0.006, T - 0.009)
+    p.add("AntMount", bm_box(0.016, 0.012, 0.012), steel, loc=hinge, bevel=0.0022)
+    p.add("AntHinge", bm_cyl(0.0048, 0.014, 16), chrome, loc=hinge, rot=(0, math.pi / 2, 0), bevel=0.001)
+    ang = math.radians(54)
+    d = Vector((math.cos(ang), math.sin(ang), -0.055)).normalized()
+    pos, r = Vector(hinge), 0.0036
+    for k, ln in enumerate((0.060, 0.054, 0.047, 0.040)):
         mid = pos + d * (ln / 2)
         rot = Vector((0, 0, 1)).rotation_difference(d).to_euler()
         p.add(f"Ant{k}", bm_cyl(r, ln, 12), chrome, loc=mid, rot=rot)
+        p.add(f"AntStep{k}", bm_cyl(r * 1.25, 0.0022, 12), chrome, loc=pos + d * 0.001, rot=rot)
         pos = pos + d * ln
-        r *= 0.8
-    p.add("AntTip", bm_sphere(0.003), chrome, loc=pos, smooth="all")
-    # carry strap off the left-hand side
-    pts = [(-W / 2 + 0.010, 0.035), (-W / 2 - 0.020, 0.040), (-W / 2 - 0.045, 0.020), (-W / 2 - 0.050, -0.010),
-           (-W / 2 - 0.040, -0.035), (-W / 2 - 0.015, -0.042), (-W / 2 + 0.010, -0.035)]
-    p.add("Strap", bm_ribbon(pts, 0.014, 0.003), leather, smooth="none")
-    for i, y in enumerate((0.035, -0.035)):
-        p.add(f"Lug{i}", bm_box(0.010, 0.008, 0.012), chrome, loc=(-W / 2 + 0.002, y, 0.010), bevel=0.0015)
+        r *= 0.82
+    p.add("AntTip", bm_sphere(0.0032), chrome, loc=pos, smooth="all")
+
+    # carry strap off the left-hand side, through two lugs
+    pts = [(-W / 2 + 0.008, 0.038), (-W / 2 - 0.024, 0.044), (-W / 2 - 0.050, 0.022), (-W / 2 - 0.056, -0.012),
+           (-W / 2 - 0.044, -0.038), (-W / 2 - 0.016, -0.046), (-W / 2 + 0.008, -0.038)]
+    p.add("Strap", bm_ribbon(pts, 0.015, 0.0032), leather, smooth="none")
+    for i, y in enumerate((0.038, -0.038)):
+        p.add(f"Lug{i}", bm_box(0.011, 0.009, 0.013), chrome, loc=(-W / 2 + 0.002, y, 0.012), bevel=0.0016)
+    for i, (sx, sy) in enumerate(((1, 1), (1, -1), (-1, 1), (-1, -1))):   # feet, so it stands off the boards
+        p.add(f"Foot{i}", bm_cyl(0.0075, 0.0030, 16), rubber,
+              loc=(sx * (W / 2 - 0.022), sy * (H / 2 - 0.020), 0.0012), bevel=0.0008)
     return p
 
 

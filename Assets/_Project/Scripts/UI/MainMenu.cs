@@ -37,7 +37,8 @@ namespace ModernDrone.UI
         };
         [SerializeField] string[] missionBriefings = new string[0];
 
-        const int GridColumns = 3;
+        /// <summary>Where the task pins were last drawn, for the sticks to walk between.</summary>
+        Vector2[] _places;
 
         readonly MenuGui _gui = new MenuGui();
         readonly List<MenuHotspot> _spots = new List<MenuHotspot>();
@@ -46,13 +47,16 @@ namespace ModernDrone.UI
         GameObject _playLed;
         Hangar _hangar;
         MenuScreen _screen = MenuScreen.Bench;
+        MenuSounds _sounds;
         int _spot;
+        int _sounded = -1;
         int _mission = -1;
 
         void Awake()
         {
             _settings = new SettingsMenu(_gui);
             _music = new MusicMenu(_gui);
+            _sounds = new MenuSounds(gameObject);
             CollectHotspots();
         }
 
@@ -134,6 +138,7 @@ namespace ModernDrone.UI
 
         void Open(MenuTarget target)
         {
+            _sounds?.Select(target);
             switch (target)
             {
                 case MenuTarget.Campaign:
@@ -173,6 +178,7 @@ namespace ModernDrone.UI
         {
             if (_screen == MenuScreen.Hangar && _hangar != null) _hangar.Close();
             _screen = MenuScreen.Bench;
+            _sounded = _spot; // back on the bench with the same object in hand: do not re-announce it
         }
 
         void Launch() => GameScenes.Load(missionScenes[Mathf.Clamp(_mission, 0, missionScenes.Length - 1)]);
@@ -201,11 +207,14 @@ namespace ModernDrone.UI
                 case MenuScreen.Campaign:
                 {
                     var nav = _gui.ReadNav();
-                    int n = missionScenes.Length;
-                    if (nav.left) _mission = (_mission + n - 1) % n;
-                    if (nav.right) _mission = (_mission + 1) % n;
-                    if (nav.up) _mission = (_mission - GridColumns + n) % n;
-                    if (nav.down) _mission = (_mission + GridColumns) % n;
+                    // On a map the sticks go where the pilot is looking, not up and down a list.
+                    if (_places != null)
+                    {
+                        if (nav.left) _mission = CampaignMapNav.Step(_places, _mission, Vector2.left);
+                        if (nav.right) _mission = CampaignMapNav.Step(_places, _mission, Vector2.right);
+                        if (nav.up) _mission = CampaignMapNav.Step(_places, _mission, Vector2.down);   // screen y grows downwards
+                        if (nav.down) _mission = CampaignMapNav.Step(_places, _mission, Vector2.up);
+                    }
                     if (nav.confirm) Launch();
                     if (nav.back) BackToBench();
                     return;
@@ -225,6 +234,14 @@ namespace ModernDrone.UI
             var bench = _gui.ReadNav();
             if (bench.left || bench.up) _spot = (_spot + _spots.Count - 1) % _spots.Count;
             if (bench.right || bench.down) _spot = (_spot + 1) % _spots.Count;
+
+            // The hand has moved to another object: it answers in its own material.
+            if (_spot != _sounded && _spot >= 0 && _spot < _spots.Count && _spots[_spot] != null)
+            {
+                if (_sounded >= 0) _sounds.Hover(_spots[_spot].target);
+                _sounded = _spot;
+            }
+
             if (bench.confirm) Open(_spots[_spot].target);
             var mouse = Mouse.current;
             if (mouse != null && mouse.leftButton.wasPressedThisFrame && hovered >= 0) Open(_spots[hovered].target);
@@ -449,6 +466,11 @@ namespace ModernDrone.UI
 
         // ---- campaign over the bench
 
+        /// <summary>
+        /// The campaign as the sheet on the bench shows it: the launch point at the bottom, north up the screen,
+        /// every task a pin where its targets actually stand. The positions come from the built mission scenes
+        /// (Resources/MissionMaps.json), so the map cannot drift from the ground the pilot will fly over.
+        /// </summary>
         void DrawCampaign()
         {
             var t = UiTheme.T;
@@ -468,69 +490,224 @@ namespace ModernDrone.UI
             UiTheme.Text(new Rect(header.x, header.y, header.width - segW - UiTheme.Px(UiTheme.S4), header.height),
                 $"выполнено {done} из {n}", t.captionRight, UiTheme.TextSecondary);
 
-            float briefW = Mathf.Clamp(inner.width * 0.34f, UiTheme.Px(420f), UiTheme.Px(560f));
-            var grid = new Rect(inner.x, header.yMax + UiTheme.Px(UiTheme.S4), inner.width - briefW - UiTheme.Px(UiTheme.S5),
-                inner.yMax - header.yMax - UiTheme.Px(UiTheme.S4) - UiTheme.Px(48f));
-            float gap = UiTheme.Px(UiTheme.S3);
-            int rows = Mathf.CeilToInt(n / (float)GridColumns);
-            float cw = (grid.width - (GridColumns - 1) * gap) / GridColumns;
-            float cardH = Mathf.Min(UiTheme.Px(132f), (grid.height - (rows - 1) * gap) / rows);
+            float briefW = Mathf.Clamp(inner.width * 0.32f, UiTheme.Px(400f), UiTheme.Px(540f));
+            float bodyY = header.yMax + UiTheme.Px(UiTheme.S4);
+            float bodyH = inner.yMax - bodyY - UiTheme.Px(48f);
+            var map = new Rect(inner.x, bodyY, inner.width - briefW - UiTheme.Px(UiTheme.S5), bodyH);
 
-            for (int i = 0; i < n; i++)
-            {
-                var r = new Rect(grid.x + (i % GridColumns) * (cw + gap), grid.y + (i / GridColumns) * (cardH + gap), cw, cardH);
-                bool sel = i == _mission;
-                var state = UiTheme.StateOf(r, sel, true);
-                UiTheme.Item(r, state, raised: true, slideId: 0x6d1);
-                var p = Progress(i);
-                var cell = UiTheme.Inset(r, UiTheme.Px(18f), UiTheme.Px(12f));
-                var top = new Rect(cell.x, cell.y, cell.width, UiTheme.Px(22f));
-                UiTheme.Text(top, $"{i + 1:00}", t.caption, sel ? UiTheme.Accent : UiTheme.TextSecondary);
-                bool attempted = p != null && p.attempts > 0;
-                if (attempted)
-                {
-                    string status = Completed(i) ? "выполнена" : "не выполнена";
-                    Color sc = Completed(i) ? UiTheme.Success : UiTheme.Warning;
-                    float sw = UiTheme.Width(status, t.caption);
-                    UiTheme.Text(top, status, t.captionRight, sc);
-                    UiTheme.Marker(new Rect(top.xMax - sw - UiTheme.Px(18f), top.y, UiTheme.Px(10f), top.height), sc, Completed(i));
-                }
-                UiTheme.TextFit(new Rect(cell.x, cell.y + UiTheme.Px(26f), cell.width, UiTheme.Px(36f)), missionNames[i], t.heading,
-                    state == UiState.Normal ? UiTheme.TextBody : UiTheme.TextPrimary);
-                UiTheme.Text(new Rect(cell.x, cell.yMax - UiTheme.Px(22f), cell.width, UiTheme.Px(22f)),
-                    attempted ? $"лучший {p.bestScore} · попыток {p.attempts}" : "не начата", t.caption, UiTheme.TextSecondary);
-
-                if (Event.current.type == EventType.MouseDown && Event.current.button == 0 && r.Contains(Event.current.mousePosition))
-                {
-                    if (i == _mission && Event.current.clickCount > 1) Launch();
-                    _mission = i;
-                    Event.current.Use();
-                }
-            }
-
-            DrawBriefing(new Rect(inner.xMax - briefW, grid.y, briefW, grid.height));
+            _places = MapPlaces(map);
+            DrawMap(map, _places);
+            DrawTaskPanel(new Rect(inner.xMax - briefW, bodyY, briefW, bodyH));
 
             if (UiTheme.Prompts(new Rect(inner.x, inner.yMax - UiTheme.Px(36f), inner.width, UiTheme.Px(36f)), false,
-                    ("←→↑↓", "задача"), (ControlInput.Key("Enter", "A"), "вылет"), (ControlInput.Key("Esc", "B"), "на верстак")) == 2)
+                    ("←→↑↓", "цель"), (ControlInput.Key("Enter", "A"), "вылет"), (ControlInput.Key("Esc", "B"), "на верстак")) == 2)
                 BackToBench();
         }
 
-        void DrawBriefing(Rect r)
+        /// <summary>Distance of the farthest objective in the campaign, m: the map is scaled so all of it fits.</summary>
+        float FarthestTarget()
+        {
+            float far = 0f;
+            for (int i = 0; i < missionScenes.Length; i++)
+            {
+                var entry = MissionMaps.Of(missionScenes[i]);
+                if (entry != null) far = Mathf.Max(far, entry.Range);
+            }
+            return far > 1f ? far : 1000f;
+        }
+
+        /// <summary>Where each task's pin sits on screen, nudged apart where tasks share the same ground.</summary>
+        Vector2[] MapPlaces(Rect map)
+        {
+            var view = new CampaignMapView(map, FarthestTarget());
+            var raw = new Vector2[missionScenes.Length];
+            for (int i = 0; i < raw.Length; i++)
+            {
+                var entry = MissionMaps.Of(missionScenes[i]);
+                raw[i] = entry != null ? view.Place(entry.Centre) : view.Launch;
+            }
+            var spread = CampaignMapPins.Spread(raw, UiTheme.Px(92f));
+            return CampaignMapPins.Clamp(spread, map, UiTheme.Px(40f));
+        }
+
+        void DrawMap(Rect map, Vector2[] places)
+        {
+            var t = UiTheme.T;
+            float far = FarthestTarget();
+            var view = new CampaignMapView(map, far);
+            UiTheme.Fill(map, UiTheme.Surface);
+            DrawGround(map, view);
+
+            // Rings of distance from the launch point.
+            float step = CampaignMapView.RingStep(far);
+            for (float d = step; d <= far + step * 0.5f; d += step)
+            {
+                float y = view.Ring(d);
+                if (y < map.y + UiTheme.Px(16f)) break;
+                UiTheme.Fill(new Rect(map.x, y, map.width, UiTheme.Hair(1f)), UiTheme.Border);
+                UiTheme.Text(new Rect(map.x + UiTheme.Px(10f), y - UiTheme.Px(22f), map.width, UiTheme.Px(20f)),
+                    d >= 1000f ? $"{d / 1000f:0.#} км" : $"{d:0} м", t.caption, UiTheme.TextDisabled);
+            }
+            // The axis of approach: every task in this sector lies north of the launch point.
+            UiTheme.Fill(new Rect(view.Launch.x, map.y, UiTheme.Hair(1f), view.Launch.y - map.y), UiTheme.Border);
+            UiTheme.Frame(map, UiTheme.Border);
+
+            var launch = new Rect(view.Launch.x - UiTheme.Px(5f), view.Launch.y - UiTheme.Px(5f), UiTheme.Px(10f), UiTheme.Px(10f));
+            UiTheme.Fill(launch, UiTheme.Accent);
+            UiTheme.Text(new Rect(map.x, view.Launch.y + UiTheme.Px(8f), map.width, UiTheme.Px(20f)),
+                "ТОЧКА ВЗЛЁТА", t.captionCenter, UiTheme.TextSecondary);
+
+            // The selected task last, so its label is drawn over its neighbours.
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < places.Length; i++)
+                    if ((i == _mission) == (pass == 1)) DrawPin(i, places[i]);
+            DrawPinLabels(places);
+
+            if (Event.current.type == EventType.MouseDown && Event.current.button == 0 && map.Contains(Event.current.mousePosition))
+            {
+                int hit = NearestPin(places, Event.current.mousePosition, UiTheme.Px(36f));
+                if (hit >= 0)
+                {
+                    if (hit == _mission && Event.current.clickCount > 1) Launch();
+                    _mission = hit;
+                    Event.current.Use();
+                }
+            }
+        }
+
+        static int NearestPin(Vector2[] places, Vector2 point, float reach)
+        {
+            int best = -1;
+            float bestD = reach;
+            for (int i = 0; i < places.Length; i++)
+            {
+                float d = Vector2.Distance(places[i], point);
+                if (d > bestD) continue;
+                bestD = d;
+                best = i;
+            }
+            return best;
+        }
+
+        void DrawPin(int i, Vector2 at)
+        {
+            var t = UiTheme.T;
+            bool sel = i == _mission;
+            var p = Progress(i);
+            bool attempted = p != null && p.attempts > 0;
+            Color edge = Completed(i) ? UiTheme.Success : attempted ? UiTheme.Warning : UiTheme.TextDisabled;
+            Color ink = sel ? UiTheme.OnAccent : edge;
+
+            float size = UiTheme.Px(sel ? 34f : 26f);
+            var box = new Rect(at.x - size * 0.5f, at.y - size * 0.5f, size, size);
+            UiTheme.Fill(box, sel ? UiTheme.Accent : UiTheme.SurfaceRaised);
+            UiTheme.Frame(box, sel ? UiTheme.Accent : edge, UiTheme.Hair(2f));
+            UiTheme.Text(box, $"{i + 1:00}", t.captionCenter, ink);
+        }
+
+        /// <summary>The ground itself, baked out of the mission terrain, under the rings and the pins.</summary>
+        static void DrawGround(Rect map, in CampaignMapView view)
+        {
+            var picture = MissionMaps.Ground;
+            float extent = MissionMaps.Book.groundExtent;
+            if (picture == null || extent <= 1f) return;
+            float side = 2f * extent * view.PixelsPerMetre;
+            var at = new Rect(view.Launch.x - side * 0.5f, view.Launch.y - side * 0.5f, side, side);
+            GUI.BeginClip(map);
+            GUI.DrawTexture(new Rect(at.x - map.x, at.y - map.y, at.width, at.height), picture);
+            GUI.EndClip();
+        }
+
+        /// <summary>Names under the pins, pushed down where two of them would cross.</summary>
+        void DrawPinLabels(Vector2[] places)
+        {
+            var t = UiTheme.T;
+            float line = UiTheme.Px(20f);
+            var tags = new Rect[places.Length];
+            for (int i = 0; i < places.Length; i++)
+            {
+                float size = UiTheme.Px(i == _mission ? 34f : 26f);
+                float w = UiTheme.Width(missionNames[Mathf.Clamp(i, 0, missionNames.Length - 1)], t.caption) + UiTheme.Px(12f);
+                tags[i] = new Rect(places[i].x - w * 0.5f, places[i].y + size * 0.5f + UiTheme.Px(5f), w, line);
+            }
+            var push = CampaignMapLabels.Stack(tags, line);
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < places.Length; i++)
+                {
+                    if ((i == _mission) != (pass == 1)) continue;
+                    var tag = tags[i];
+                    tag.y += push[i];
+                    bool sel = i == _mission;
+                    UiTheme.Fill(tag, sel ? UiTheme.AccentSurface : UiTheme.Surface);
+                    UiTheme.Text(tag, missionNames[Mathf.Clamp(i, 0, missionNames.Length - 1)], t.captionCenter,
+                        sel ? UiTheme.TextPrimary : UiTheme.TextSecondary);
+                }
+        }
+
+        /// <summary>The selected task: how it went, what is out there, and the way in.</summary>
+        void DrawTaskPanel(Rect r)
         {
             var t = UiTheme.T;
             UiTheme.Fill(r, UiTheme.SurfaceRaised);
             var inner = UiTheme.Inset(r, UiTheme.Px(24f), UiTheme.Px(UiTheme.S5));
             int i = Mathf.Clamp(_mission, 0, missionNames.Length - 1);
+            var entry = MissionMaps.Of(missionScenes[i]);
+            var p = Progress(i);
+            bool attempted = p != null && p.attempts > 0;
+
             float y = inner.y;
-            UiTheme.Text(new Rect(inner.x, y, inner.width, UiTheme.Px(24f)), $"ЗАДАЧА {i + 1:00}", t.caption, UiTheme.Accent);
+            var head = new Rect(inner.x, y, inner.width, UiTheme.Px(24f));
+            UiTheme.Text(head, $"ЗАДАЧА {i + 1:00}", t.caption, UiTheme.Accent);
+            UiTheme.Text(head, attempted ? (Completed(i) ? "выполнена" : "не выполнена") : "не начата", t.captionRight,
+                attempted ? (Completed(i) ? UiTheme.Success : UiTheme.Warning) : UiTheme.TextSecondary);
             y += UiTheme.Px(28f);
+
             float th = t.titleWrap.CalcHeight(new GUIContent(missionNames[i]), inner.width);
             UiTheme.Text(new Rect(inner.x, y, inner.width, th), missionNames[i], t.titleWrap, UiTheme.TextPrimary);
             y += th + UiTheme.Px(UiTheme.S3);
 
+            // Three figures: how well it went, how often, and how far out it is.
+            float cellW = (inner.width - 2f * UiTheme.Px(UiTheme.S2)) / 3f;
+            float statH = UiTheme.Px(52f);
+            string range = entry == null ? "—" : entry.Range >= 1000f ? $"{entry.Range / 1000f:0.0} км" : $"{entry.Range:0} м";
+            var stats = new[]
+            {
+                ("лучший счёт", attempted ? p.bestScore.ToString() : "—"),
+                ("попыток", attempted ? p.attempts.ToString() : "—"),
+                ("удаление", range),
+            };
+            for (int k = 0; k < stats.Length; k++)
+            {
+                var cell = new Rect(inner.x + k * (cellW + UiTheme.Px(UiTheme.S2)), y, cellW, statH);
+                UiTheme.Fill(cell, UiTheme.Surface);
+                UiTheme.Stat(UiTheme.Inset(cell, UiTheme.Px(10f), UiTheme.Px(6f)), stats[k].Item1, stats[k].Item2, UiTheme.TextPrimary);
+            }
+            y += statH + UiTheme.Px(UiTheme.S4);
+
             var button = new Rect(inner.x, inner.yMax - UiTheme.Px(56f), inner.width, UiTheme.Px(56f));
+            var threats = entry?.Threats;
+            float threatsH = threats != null && threats.Count > 0 ? UiTheme.Px(46f) : 0f;
+
             string briefing = i < missionBriefings.Length ? missionBriefings[i] : "";
-            UiTheme.TextBlockFit(new Rect(inner.x, y, inner.width, button.y - y - UiTheme.Px(UiTheme.S5)), briefing, t.body, UiTheme.TextBody);
+            UiTheme.TextBlockFit(new Rect(inner.x, y, inner.width, Mathf.Max(UiTheme.Px(40f), button.y - threatsH - y - UiTheme.Px(UiTheme.S5))),
+                briefing, t.body, UiTheme.TextBody);
+
+            if (threatsH > 0f)
+            {
+                float ty = button.y - threatsH - UiTheme.Px(UiTheme.S3);
+                UiTheme.Text(new Rect(inner.x, ty, inner.width, UiTheme.Px(18f)), "ПРОТИВОДЕЙСТВИЕ", t.caption, UiTheme.TextSecondary);
+                float cx = inner.x;
+                foreach (var threat in threats)
+                {
+                    float cw = UiTheme.Width(threat, t.caption) + UiTheme.Px(18f);
+                    if (cx + cw > inner.xMax) break;
+                    var chip = new Rect(cx, ty + UiTheme.Px(22f), cw, UiTheme.Px(22f));
+                    UiTheme.Frame(chip, UiTheme.Border);
+                    UiTheme.Text(chip, threat, t.captionCenter, UiTheme.TextBody);
+                    cx += cw + UiTheme.Px(UiTheme.S2);
+                }
+            }
+
             if (UiTheme.Button(button, "К ВЫЛЕТУ", true, true, ControlInput.Key("Enter", "A"))) Launch();
         }
 
