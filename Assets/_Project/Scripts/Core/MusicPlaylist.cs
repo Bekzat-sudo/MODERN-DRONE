@@ -147,7 +147,25 @@ namespace ModernDrone.Core
         public static string DownloadArguments(string id, string directory) =>
             $"-f bestaudio/best -x --audio-format mp3 --audio-quality 4 --no-playlist --no-progress --no-warnings --encoding utf-8 -P \"{directory}\" -o \"{id}.%(ext)s\" -- \"{YouTubeLinks.WatchUrl(id)}\"";
 
-        /// <summary>Tracks of a <c>yt-dlp -J</c> dump. Deleted and private videos are left out; a plain video link gives one track.</summary>
+        /// <summary>
+        /// A row YouTube no longer serves. The flat dump gives such a video an id and a thumbnail but no title and
+        /// no duration, so without this it reaches the list as a blank line that fails the moment it is played.
+        /// Checked against a real list in December 2026: eight rows of thirty-three came back untitled, and each
+        /// one resolved to "Video unavailable. It was removed following a copyright removal request".
+        /// </summary>
+        public static bool IsUnavailable(string title)
+        {
+            var t = (title ?? "").Trim();
+            if (t.Length == 0) return true;                       // removed: yt-dlp reports no title at all
+            if (t[0] != '[' || t[t.Length - 1] != ']') return false;
+            t = t.Substring(1, t.Length - 2).Trim();              // yt-dlp's own placeholders
+            return t.Equals("Deleted video", StringComparison.OrdinalIgnoreCase)
+                || t.Equals("Private video", StringComparison.OrdinalIgnoreCase)
+                || t.Equals("Unavailable video", StringComparison.OrdinalIgnoreCase)
+                || t.Equals("Video unavailable", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Tracks of a <c>yt-dlp -J</c> dump. Videos YouTube no longer serves are left out; a plain video link gives one track.</summary>
         public static List<MusicTrack> Parse(string json, out string playlistTitle)
         {
             var tracks = new List<MusicTrack>();
@@ -166,13 +184,17 @@ namespace ModernDrone.Core
             playlistTitle = CleanText(dump.title);
             if (dump.entries == null || dump.entries.Length == 0)
             {
-                if (YouTubeLinks.IsVideoId(dump.id)) tracks.Add(new MusicTrack { id = dump.id, title = CleanText(dump.title), duration = dump.duration });
+                var only = CleanText(dump.title);
+                if (YouTubeLinks.IsVideoId(dump.id) && !IsUnavailable(only))
+                    tracks.Add(new MusicTrack { id = dump.id, title = only, duration = dump.duration });
                 return tracks;
             }
             foreach (var e in dump.entries)
             {
-                if (e == null || !YouTubeLinks.IsVideoId(e.id) || e.title == "[Deleted video]" || e.title == "[Private video]") continue;
-                tracks.Add(new MusicTrack { id = e.id, title = CleanText(e.title), duration = e.duration });
+                if (e == null || !YouTubeLinks.IsVideoId(e.id)) continue;
+                var title = CleanText(e.title);
+                if (IsUnavailable(title)) continue;
+                tracks.Add(new MusicTrack { id = e.id, title = title, duration = e.duration });
                 if (tracks.Count >= MaxTracks) break;
             }
             return tracks;

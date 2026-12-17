@@ -28,7 +28,9 @@
   reports through `Core/LoadStep.cs`, and the screen stays up while it does; never load a scene with a blocking
   `SceneManager.LoadScene`.
 - Each workbench object answers with its own material when the cursor reaches it (`UI/MenuSounds.cs`). The takes are
-  synthesised, not sampled: `Tools/Audio/menu_sounds.py` writes them to `Resources/Audio/Menu`.
+  real recordings, public domain (CC0) from freesound.org: `Tools/Audio/menu_sfx.py` fetches each one by id, cuts it
+  to the length of a response and writes `Resources/Audio/Menu`. Swap a take by editing its row in that script, not
+  the WAV. Only CC0 may go in: the repository is public, so a licence that forbids passing the file on does not fit.
 - The campaign screen is a map of the sector (`UI/MainMenu.DrawCampaign`): the launch point at the bottom, north up
   the screen, one pin per task where its targets really stand. The positions are read out of the built mission scenes
   by `Editor/MissionMapBuilder.cs` into `Resources/MissionMaps.json` (`Modern Drone/Setup/Build Mission Maps`, and

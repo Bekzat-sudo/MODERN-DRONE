@@ -72,6 +72,37 @@ namespace ModernDrone.Tests
         }
 
         [Test]
+        public void Parse_SkipsRowsYouTubeNoLongerServes()
+        {
+            // A removed video keeps its id and thumbnail in the flat dump but loses its title and duration.
+            string json = "{\"title\":\"P\",\"entries\":[" +
+                "{\"id\":\"esTuTWbIUuM\"}," +
+                "{\"id\":\"F4Ys-stDXFE\",\"title\":\"\"}," +
+                "{\"id\":\"TnM53MD4TS8\",\"title\":\"   \"}," +
+                "{\"id\":\"n6XqF9JF5ck\",\"title\":\"[Video unavailable]\"}," +
+                $"{{\"id\":\"{Id1}\",\"title\":\"Good\",\"duration\":120}}]}}";
+            var tracks = YtDlpPlaylist.Parse(json, out _);
+            Assert.AreEqual(1, tracks.Count);
+            Assert.AreEqual("Good", tracks[0].title);
+        }
+
+        [Test]
+        public void Parse_SingleRemovedVideoGivesNothing() =>
+            Assert.AreEqual(0, YtDlpPlaylist.Parse($"{{\"id\":\"{Id1}\"}}", out _).Count);
+
+        [TestCase(null, true)]
+        [TestCase("", true)]
+        [TestCase("  ", true)]
+        [TestCase("[Deleted video]", true)]
+        [TestCase("[private VIDEO]", true)]
+        [TestCase("[Unavailable video]", true)]
+        [TestCase("Song", false)]
+        [TestCase("[Live] Song", false)]
+        [TestCase("[Deleted video] but a real title", false)]
+        public void IsUnavailable_KnowsPlaceholdersFromTitles(string title, bool gone) =>
+            Assert.AreEqual(gone, YtDlpPlaylist.IsUnavailable(title));
+
+        [Test]
         public void Parse_SingleVideoLinkGivesOneTrack()
         {
             var tracks = YtDlpPlaylist.Parse($"{{\"id\":\"{Id1}\",\"title\":\"Solo\",\"duration\":3700}}", out _);

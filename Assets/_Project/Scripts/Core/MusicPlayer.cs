@@ -95,6 +95,12 @@ namespace ModernDrone.Core
         public int CurrentIndex => _state == State.Idle ? -1 : _queue.Current;
         public MusicTrack CurrentTrack => CurrentIndex >= 0 && CurrentIndex < Tracks.Count ? Tracks[CurrentIndex] : null;
 
+        /// <summary>
+        /// Seconds of the song played so far, for the dial on the radio screen. A song off the network is read into
+        /// a clip an hour long whose playback head still starts at zero, so this holds for both ways of playing.
+        /// </summary>
+        public float Elapsed => _state == State.Idle || _source == null || _source.clip == null ? 0f : _source.time;
+
         public string Url { get => _saved.url; set => _saved.url = value; }
         public string YtDlpPath { get => _saved.ytDlpPath; set => _saved.ytDlpPath = value; }
         /// <summary>Keep a copy of each song, instead of playing it straight off the network.</summary>
@@ -625,7 +631,8 @@ namespace ModernDrone.Core
                 Debug.LogWarning($"[ModernDrone] Could not load music settings: {e.Message}");
             }
             _saved.tracks ??= new List<MusicTrack>();
-            _saved.tracks.RemoveAll(t => t == null || !YouTubeLinks.IsVideoId(t.id));
+            // Lists saved before the untitled rows were filtered out still hold them; drop them on the way in.
+            _saved.tracks.RemoveAll(t => t == null || !YouTubeLinks.IsVideoId(t.id) || YtDlpPlaylist.IsUnavailable(t.title));
         }
 
         public void Save()

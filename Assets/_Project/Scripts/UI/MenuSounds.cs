@@ -9,8 +9,9 @@ namespace ModernDrone.UI
     /// to centre on the transmitter. Picking one up adds a soft knock off the bench top.
     ///
     /// The point is to tell the objects apart without looking: a diegetic menu loses the player when every control
-    /// answers the same way, so each one answers in its own material. Takes are synthesised by
-    /// Tools/Audio/menu_sounds.py into Resources/Audio/Menu and loaded by name.
+    /// answers the same way, so each one answers in its own material. The takes are real recordings, public domain
+    /// (CC0) from freesound.org, cut to the length of a response by Tools/Audio/menu_sfx.py into
+    /// Resources/Audio/Menu and loaded by name.
     /// </summary>
     public sealed class MenuSounds
     {
