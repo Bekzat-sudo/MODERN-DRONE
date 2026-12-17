@@ -24,7 +24,10 @@ abstract gameplay value — see [PROCESS.md](PROCESS.md).
 - **Threats:** interceptor-drone teams, mobile fire groups with ZU-23-2 and DShK, convoys with smoke screens,
   inflatable decoys.
 - **Nine missions** plus a proving ground, a recon-drone killcam replay with an x-ray view of the hit,
-  a Betaflight-style configurable OSD and a thermal night mission.
+  a Betaflight-style OSD laid out by hand and a thermal night mission.
+- **Main menu:** the pilot's workbench seen from above — the drone opens the hangar, the map the campaign,
+  the goggles the proving ground, the transmitter the controls and the wrench the settings; every object on the
+  table is outlined.
 - **Controls:** RC transmitter over USB (with a calibration wizard), gamepad, keyboard + mouse; every action
   is rebindable.
 
@@ -75,7 +78,9 @@ git clone https://github.com/Bekzat-sudo/MODERN-DRONE.git
 | Pause | Esc | Menu / Options |
 
 An RC transmitter (EdgeTX / OpenTX in joystick mode) is set up in the settings menu with the
-calibration wizard. Rates, RC smoothing, camera angle and the OSD layout are in the same menu.
+calibration wizard. Rates, RC smoothing and camera angle are in the same menu. The OSD has its own editor:
+elements are dragged across the 30 x 16 character grid (as in the OSD tab of Betaflight Configurator), each with
+its own colour, size and blink, in three switchable profiles.
 
 ## Project layout
 

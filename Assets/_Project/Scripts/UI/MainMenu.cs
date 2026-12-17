@@ -1,65 +1,69 @@
 using System.Collections.Generic;
 using ModernDrone.Core;
-using ModernDrone.Damage;
 using ModernDrone.Drone;
+using ModernDrone.Damage;
 using ModernDrone.Missions;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace ModernDrone.UI
 {
     /// <summary>
-    /// Start screen, "tactical tablet" look: navigation on the left (campaign, hangar, proving ground, settings, quit),
-    /// the campaign on the right — mission cards with progress, the selected mission's briefing and a launch button,
-    /// and a recon window onto the slowly orbiting backdrop. Focus is either in the navigation or in the mission grid;
-    /// the other side shows its choice as "current" (amber edge, no fill).
+    /// Main menu: the pilot's workbench seen from above. Every section of the game is an object on the table — the
+    /// drone (hangar), the map (campaign), the goggles (proving ground), the transmitter (controls), the wrench
+    /// (settings), the radio (music), the log book and the power switch. Each object is outlined so it reads as interactive, with its
+    /// caption on hover and a status line along the bottom; picking one opens its screen over the bench.
     /// </summary>
     public sealed class MainMenu : MonoBehaviour
     {
-        [SerializeField] Transform orbitTarget;
-        [SerializeField] float orbitRadius = 12f;
-        [SerializeField] float orbitHeight = 3.5f;
-        [SerializeField] float orbitSpeed = 6f;
+        enum MenuScreen { Bench, Campaign, Hangar, Settings, Log, Music }
+
         [Header("Hangar")]
         [SerializeField] DroneConfig[] droneModels = new DroneConfig[0];
         [SerializeField] DronePart[] parts = new DronePart[0];
         [SerializeField] WarheadData[] warheads = new WarheadData[0];
         [SerializeField] HangarPreview preview;
+
         [Header("Campaign")]
         [SerializeField] string[] missionNames =
         {
-            "Стоянка у посадки", "Прикрытие РЭБ", "Огневые позиции", "Колонна",
-            "Позиция ЗРК", "Ложные цели", "Ночная охота", "Охота на вертолёт"
+            "Стоянка у посадки", "Прикрытие РЭБ", "Огневые позиции", "Колонна", "Позиция ЗРК",
+            "Ложные цели", "Ночная охота", "Охота на вертолёт", "Батарея ПВО"
         };
         [SerializeField] string[] missionScenes =
         {
-            GameScenes.Mission01, GameScenes.Mission02, GameScenes.Mission03, GameScenes.Mission04,
-            GameScenes.Mission05, GameScenes.Mission06, GameScenes.Mission07, GameScenes.Mission08
+            GameScenes.Mission01, GameScenes.Mission02, GameScenes.Mission03, GameScenes.Mission04, GameScenes.Mission05,
+            GameScenes.Mission06, GameScenes.Mission07, GameScenes.Mission08, GameScenes.Mission09
         };
         [SerializeField] string[] missionBriefings = new string[0];
 
-        const int GridColumns = 4;
+        const int GridColumns = 3;
 
         readonly MenuGui _gui = new MenuGui();
-        readonly List<MenuRow> _navRows = new List<MenuRow>();
+        readonly List<MenuHotspot> _spots = new List<MenuHotspot>();
         SettingsMenu _settings;
-        bool _inSettings, _inHangar, _inMissions;
+        MusicMenu _music;
+        GameObject _playLed;
         Hangar _hangar;
-        int _nav, _mission = -1;
-        float _angle = 200f;
-        Rect _recon; // screen rect of the recon window (the backdrop camera renders into it)
+        MenuScreen _screen = MenuScreen.Bench;
+        int _spot;
+        int _mission = -1;
 
         void Awake()
         {
-            GamePause.Set(false);
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
             _settings = new SettingsMenu(_gui);
-            _navRows.Add(MenuRow.Button("КАМПАНИЯ", () => _inMissions = true, () => $"{DoneCount()} / {missionScenes.Length}"));
-            _navRows.Add(MenuRow.Button("АНГАР", OpenHangar, SavedDrone));
-            _navRows.Add(MenuRow.Button("ПОЛИГОН", () => GameScenes.Load(GameScenes.ProvingGround), () => "свободный полёт"));
-            _navRows.Add(MenuRow.Button("НАСТРОЙКИ", () => { _settings.Open(); _inSettings = true; }, () => "управление · видео"));
-            _navRows.Add(MenuRow.Header(""));
-            _navRows.Add(new MenuRow("ВЫХОД") { Activate = GameScenes.Quit, Danger = true });
+            _music = new MusicMenu(_gui);
+            CollectHotspots();
+        }
+
+        void OnEnable() => CollectHotspots();
+
+        void CollectHotspots()
+        {
+            _spots.Clear();
+            _spots.AddRange(FindObjectsByType<MenuHotspot>());
+            // Left to right as they lie on the table, so the arrow keys walk the bench in a predictable order.
+            _spots.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
         }
 
         public void SetHangar(DroneConfig[] models, DronePart[] options, WarheadData[] warheadOptions, HangarPreview turntable)
@@ -77,22 +81,7 @@ namespace ModernDrone.UI
             missionBriefings = briefings;
         }
 
-        // ---- actions
-
-        void OpenHangar()
-        {
-            _hangar ??= new Hangar(droneModels, parts, warheads, preview, false) { Back = CloseHangar };
-            _hangar.Open();
-            _inHangar = true;
-        }
-
-        void CloseHangar()
-        {
-            _hangar.Close();
-            _inHangar = false;
-        }
-
-        void Launch() => GameScenes.Load(missionScenes[_mission]);
+        // ---- data
 
         MissionProgress.Entry Progress(int i) => MissionProgress.Current.entries.Find(x => x.mission == missionScenes[i]);
 
@@ -113,6 +102,20 @@ namespace ModernDrone.UI
             return 0;
         }
 
+        int Attempts()
+        {
+            int n = 0;
+            for (int i = 0; i < missionScenes.Length; i++) n += Progress(i)?.attempts ?? 0;
+            return n;
+        }
+
+        int BestScore()
+        {
+            int best = 0;
+            for (int i = 0; i < missionScenes.Length; i++) best = Mathf.Max(best, Progress(i)?.bestScore ?? 0);
+            return best;
+        }
+
         string SavedDrone()
         {
             string saved = PlayerPrefs.GetString("loadout/drone", "");
@@ -120,55 +123,138 @@ namespace ModernDrone.UI
             return model != null ? model.displayName : "—";
         }
 
+        string SavedWarhead()
+        {
+            string saved = PlayerPrefs.GetString("loadout/warhead", "");
+            var w = System.Array.Find(warheads, x => x != null && x.name == saved) ?? (warheads.Length > 0 ? warheads[0] : null);
+            return w != null ? w.displayName : "—";
+        }
+
+        // ---- screens
+
+        void Open(MenuTarget target)
+        {
+            switch (target)
+            {
+                case MenuTarget.Campaign:
+                    if (_mission < 0) _mission = NextMission();
+                    _screen = MenuScreen.Campaign;
+                    break;
+                case MenuTarget.Hangar:
+                    _hangar ??= new Hangar(droneModels, parts, warheads, preview, false) { Back = BackToBench };
+                    _hangar.Open();
+                    _screen = MenuScreen.Hangar;
+                    break;
+                case MenuTarget.Range:
+                    GameScenes.Load(GameScenes.ProvingGround);
+                    break;
+                case MenuTarget.Controls:
+                    _settings.Open(0);
+                    _screen = MenuScreen.Settings;
+                    break;
+                case MenuTarget.Settings:
+                    _settings.Open(7);
+                    _screen = MenuScreen.Settings;
+                    break;
+                case MenuTarget.Log:
+                    _screen = MenuScreen.Log;
+                    break;
+                case MenuTarget.Music:
+                    _music.Open();
+                    _screen = MenuScreen.Music;
+                    break;
+                case MenuTarget.Quit:
+                    GameScenes.Quit();
+                    break;
+            }
+        }
+
+        void BackToBench()
+        {
+            if (_screen == MenuScreen.Hangar && _hangar != null) _hangar.Close();
+            _screen = MenuScreen.Bench;
+        }
+
+        void Launch() => GameScenes.Load(missionScenes[Mathf.Clamp(_mission, 0, missionScenes.Length - 1)]);
+
         // ---- input
 
         void Update()
         {
-            if (orbitTarget != null)
-            {
-                _angle += orbitSpeed * Time.unscaledDeltaTime;
-                var cam = Camera.main;
-                if (cam != null)
-                {
-                    cam.transform.position = orbitTarget.position + Quaternion.Euler(0f, _angle, 0f) * Vector3.forward * orbitRadius + Vector3.up * orbitHeight;
-                    cam.transform.LookAt(orbitTarget.position + Vector3.up * 1.2f);
-                    // Frame the backdrop in the recon window (full screen behind the hangar / settings).
-                    bool framed = _recon.width > 0f && !_inHangar && !_inSettings;
-                    cam.rect = framed
-                        ? new Rect(_recon.x / Screen.width, 1f - _recon.yMax / Screen.height, _recon.width / Screen.width, _recon.height / Screen.height)
-                        : new Rect(0f, 0f, 1f, 1f);
-                }
-            }
             if (_mission < 0) _mission = NextMission();
+            UpdateRadioLight();
 
-            if (_inHangar)
+            switch (_screen)
             {
-                _hangar.Update();
-                if (_gui.ReadNav().back) CloseHangar();
-                return;
-            }
-            if (_inSettings)
-            {
-                _settings.Update();
-                if (_settings.Closed) _inSettings = false;
-                return;
+                case MenuScreen.Music:
+                    _music.Update();
+                    if (_music.Closed) BackToBench();
+                    return;
+                case MenuScreen.Hangar:
+                    _hangar.Update();
+                    if (_gui.ReadNav().back) BackToBench();
+                    return;
+                case MenuScreen.Settings:
+                    _settings.Update();
+                    if (_settings.Closed) BackToBench();
+                    return;
+                case MenuScreen.Campaign:
+                {
+                    var nav = _gui.ReadNav();
+                    int n = missionScenes.Length;
+                    if (nav.left) _mission = (_mission + n - 1) % n;
+                    if (nav.right) _mission = (_mission + 1) % n;
+                    if (nav.up) _mission = (_mission - GridColumns + n) % n;
+                    if (nav.down) _mission = (_mission + GridColumns) % n;
+                    if (nav.confirm) Launch();
+                    if (nav.back) BackToBench();
+                    return;
+                }
+                case MenuScreen.Log:
+                    if (_gui.ReadNav().back || _gui.ReadNav().confirm) BackToBench();
+                    return;
             }
 
-            var nav = _gui.ReadNav();
-            if (_inMissions)
+            if (_spots.Count == 0) CollectHotspots();
+            if (_spots.Count == 0) return;
+
+            // The mouse picks the object under the cursor; the sticks and arrows walk along the table.
+            int hovered = HoveredSpot();
+            if (hovered >= 0) _spot = hovered;
+
+            var bench = _gui.ReadNav();
+            if (bench.left || bench.up) _spot = (_spot + _spots.Count - 1) % _spots.Count;
+            if (bench.right || bench.down) _spot = (_spot + 1) % _spots.Count;
+            if (bench.confirm) Open(_spots[_spot].target);
+            var mouse = Mouse.current;
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame && hovered >= 0) Open(_spots[hovered].target);
+        }
+
+        /// <summary>The radio's lamp is lit while a song plays (it plays on behind the menus and into the missions).</summary>
+        void UpdateRadioLight()
+        {
+            if (_playLed == null)
             {
-                int n = missionScenes.Length;
-                if (nav.left) _mission = (_mission + n - 1) % n;
-                if (nav.right) _mission = (_mission + 1) % n;
-                if (nav.up) _mission = (_mission - GridColumns + n) % n;
-                if (nav.down) _mission = (_mission + GridColumns) % n;
-                if (nav.confirm) Launch();
-                if (nav.back) _inMissions = false;
-                return;
+                foreach (var spot in _spots)
+                    if (spot != null && spot.target == MenuTarget.Music)
+                        foreach (var child in spot.GetComponentsInChildren<Transform>(true))
+                            if (child.name == "PlayLed") _playLed = child.gameObject;
+                if (_playLed == null) return;
             }
-            // → from the campaign item steps into the mission grid, like Enter.
-            if (nav.right && _nav == 0) _inMissions = true;
-            else MenuGui.Navigate(_navRows, ref _nav, nav);
+            bool on = MusicPlayer.Running && MusicPlayer.Instance.IsPlaying;
+            if (_playLed.activeSelf != on) _playLed.SetActive(on);
+        }
+
+        /// <summary>Index of the object under the mouse, or -1.</summary>
+        int HoveredSpot()
+        {
+            var cam = Camera.main;
+            var mouse = Mouse.current;
+            if (cam == null || mouse == null) return -1;
+            var ray = cam.ScreenPointToRay(mouse.position.ReadValue());
+            if (!Physics.Raycast(ray, out var hit, 100f, ~0, QueryTriggerInteraction.Collide)) return -1;
+            var spot = hit.collider.GetComponentInParent<MenuHotspot>();
+            return spot != null ? _spots.IndexOf(spot) : -1;
         }
 
         // ---- drawing
@@ -178,98 +264,228 @@ namespace ModernDrone.UI
             var t = UiTheme.T;
             float w = Screen.width, h = Screen.height;
 
-            if (_inHangar)
+            if (_screen == MenuScreen.Hangar)
             {
                 if (_hangar.Draw("АНГАР", "сборка сохраняется и используется во всех задачах",
                         ("↑↓", "слот"), ("←→", "вариант"), (ControlInput.Key("Esc", "B"), "назад")) == 2)
-                    CloseHangar();
+                    BackToBench();
                 return;
             }
-            if (_inSettings)
+            if (_screen == MenuScreen.Settings)
             {
-                UiTheme.Background();
+                UiTheme.Fill(new Rect(0, 0, w, h), UiTheme.Scrim);
                 _settings.Draw(new Rect(0, 0, w, h));
                 return;
             }
-            if (_mission < 0) return;
+            if (_screen == MenuScreen.Music)
+            {
+                UiTheme.Fill(new Rect(0, 0, w, h), UiTheme.Scrim);
+                _music.Draw(new Rect(0, 0, w, h));
+                return;
+            }
+
+            DrawBenchOverlay();
+
+            if (_screen == MenuScreen.Campaign) DrawCampaign();
+            else if (_screen == MenuScreen.Log) DrawLog();
+        }
+
+        /// <summary>Outlines every object on the bench and draws the status line.</summary>
+        void DrawBenchOverlay()
+        {
+            var t = UiTheme.T;
+            float w = Screen.width, h = Screen.height;
+            var cam = Camera.main;
+
+            // Wordmark, small, in the corner: the bench itself carries the screen.
+            UiTheme.Text(new Rect(UiTheme.Px(UiTheme.Margin), UiTheme.Px(44f), UiTheme.Px(520f), UiTheme.Px(24f)),
+                "FPV · УДАРНЫЙ КОМПЛЕКС", t.caption, UiTheme.Accent);
+            UiTheme.Text(new Rect(UiTheme.Px(UiTheme.Margin), UiTheme.Px(66f), UiTheme.Px(520f), UiTheme.Px(52f)),
+                "MODERN DRONE", t.title, UiTheme.TextPrimary);
+
+            bool bench = _screen == MenuScreen.Bench;
+            if (cam != null)
+                for (int i = 0; i < _spots.Count; i++)
+                {
+                    var spot = _spots[i];
+                    if (spot == null) continue;
+                    var r = ScreenRect(cam, spot.WorldBounds);
+                    if (r.width <= 1f || r.height <= 1f) continue;
+                    bool current = bench && i == _spot;
+                    Brackets(r, current);
+                    if (current)
+                    {
+                        float lw = UiTheme.Width(spot.label, t.caption) + UiTheme.Px(UiTheme.S4);
+                        float ch = UiTheme.Px(24f), gap = UiTheme.Px(UiTheme.S2);
+                        // Under the object by default, above it for the ones lying at the front of the bench: the
+                        // status line owns the bottom of the screen, and a label dropped into it reads as two
+                        // captions on top of each other.
+                        float cy = r.yMax + gap;
+                        if (cy + ch > h - UiTheme.Px(104f) - UiTheme.Px(UiTheme.S3)) cy = r.y - ch - gap;
+                        var chip = new Rect(r.x, cy, lw, ch);
+                        UiTheme.Fill(chip, UiTheme.Accent);
+                        UiTheme.Text(UiTheme.Inset(chip, UiTheme.Px(UiTheme.S2), 0f), spot.label, t.caption, UiTheme.OnAccent);
+                    }
+                }
+
+            // Status line: what the selected object opens, with the numbers that matter for it.
+            var bar = new Rect(UiTheme.Px(UiTheme.Margin), h - UiTheme.Px(104f), w - 2f * UiTheme.Px(UiTheme.Margin), UiTheme.Px(72f));
+            UiTheme.Fill(new Rect(bar.x, bar.y - UiTheme.Px(UiTheme.S3), bar.width, 1f), UiTheme.Border);
+            var target = _spots.Count > 0 && _spot < _spots.Count && _spots[_spot] != null ? _spots[_spot].target : MenuTarget.Campaign;
+            var (kind, name, values) = StatusFor(target);
+            UiTheme.Text(new Rect(bar.x, bar.y, UiTheme.Px(360f), UiTheme.Px(22f)), kind, t.caption, UiTheme.Accent);
+            UiTheme.TextFit(new Rect(bar.x, bar.y + UiTheme.Px(22f), UiTheme.Px(360f), UiTheme.Px(40f)), name, t.heading, UiTheme.TextPrimary);
+            float x = bar.x + UiTheme.Px(400f), colW = UiTheme.Px(260f);
+            foreach (var (label, value, good) in values)
+            {
+                UiTheme.Text(new Rect(x, bar.y, colW, UiTheme.Px(22f)), label, t.caption, UiTheme.TextSecondary);
+                UiTheme.Text(new Rect(x, bar.y + UiTheme.Px(24f), colW, UiTheme.Px(28f)), value, t.label, good ? UiTheme.Success : UiTheme.TextPrimary);
+                x += colW;
+            }
+            if (bench)
+                UiTheme.Prompts(new Rect(bar.xMax - UiTheme.Px(520f), bar.y + UiTheme.Px(20f), UiTheme.Px(520f), UiTheme.Px(36f)), false,
+                    ("←→", "предмет"), (ControlInput.Key("Enter", "A"), "открыть"));
+        }
+
+        (string kind, string name, (string label, string value, bool good)[] values) StatusFor(MenuTarget target)
+        {
+            int done = DoneCount(), n = missionScenes.Length;
+            switch (target)
+            {
+                case MenuTarget.Hangar:
+                    return ("АНГАР", SavedDrone(), new[]
+                    {
+                        ("БОЕВАЯ ЧАСТЬ", SavedWarhead(), false),
+                        ("СОСТОЯНИЕ", "готов к вылету", true),
+                    });
+                case MenuTarget.Range:
+                    return ("ПОЛИГОН", "СВОБОДНЫЙ ПОЛЁТ", new[]
+                    {
+                        ("МИШЕНИ", "техника и строения", false),
+                        ("ОГРАНИЧЕНИЙ", "нет", true),
+                    });
+                case MenuTarget.Controls:
+                    return ("УПРАВЛЕНИЕ", DeviceSummary(), new[]
+                    {
+                        ("РЕЙТЫ", $"{ControlSettings.Current.rollRates.MaxRateDeg:0} °/с", false),
+                        ("РЕЖИМ", ControlSettings.Current.startMode == FlightMode.Acro ? "акро" : "угол", false),
+                    });
+                case MenuTarget.Settings:
+                    return ("НАСТРОЙКИ", "ГРАФИКА · ЗВУК · OSD", new[]
+                    {
+                        ("ПРОФИЛЬ OSD", ControlSettings.Current.osd.ProfileName(ControlSettings.Current.osd.profile), false),
+                        ("КАДРЫ", ControlSettings.Current.vSync ? "вертикальная синхронизация" : "без синхронизации", false),
+                    });
+                case MenuTarget.Log:
+                    return ("ЖУРНАЛ", "ВЫЛЕТЫ И РЕКОРДЫ", new[]
+                    {
+                        ("ПОПЫТОК", Attempts().ToString(), false),
+                        ("ЛУЧШИЙ СЧЁТ", BestScore().ToString(), BestScore() > 0),
+                    });
+                case MenuTarget.Music:
+                {
+                    var radio = MusicPlayer.Instance;
+                    var track = radio.CurrentTrack;
+                    int songs = radio.Tracks.Count;
+                    return ("РАДИО", songs > 0 && radio.PlaylistTitle.Length > 0 ? radio.PlaylistTitle : "СВОЙ ПЛЕЙЛИСТ", new[]
+                    {
+                        ("ИГРАЕТ", track != null ? track.title : radio.IsActive ? "загрузка…" : "тишина", radio.IsPlaying),
+                        ("ПЕСЕН", songs > 0 ? songs.ToString() : "ссылки нет", false),
+                    });
+                }
+                case MenuTarget.Quit:
+                    return ("ВЫХОД", "ЗАВЕРШИТЬ РАБОТУ", new[]
+                    {
+                        ("СБОРКА", "сохранена", true),
+                        ("ПРОГРЕСС", "сохранён", true),
+                    });
+                default:
+                    return ("КАМПАНИЯ", missionNames[Mathf.Clamp(_mission, 0, missionNames.Length - 1)], new[]
+                    {
+                        ("ЗАДАЧА", $"{Mathf.Clamp(_mission, 0, n - 1) + 1:00} из {n:00}", false),
+                        ("ВЫПОЛНЕНО", $"{done} из {n}", done > 0),
+                    });
+            }
+        }
+
+        /// <summary>Corner brackets plus a dot: every interactive object carries them, the selected one brightly.</summary>
+        static void Brackets(Rect r, bool current)
+        {
+            var c = current ? UiTheme.Accent : new Color(UiTheme.Accent.r, UiTheme.Accent.g, UiTheme.Accent.b, 0.42f);
+            float len = Mathf.Min(UiTheme.Px(22f), Mathf.Min(r.width, r.height) * 0.4f), th = UiTheme.Hair(current ? 2f : 1f);
+            UiTheme.Fill(new Rect(r.x, r.y, len, th), c);
+            UiTheme.Fill(new Rect(r.x, r.y, th, len), c);
+            UiTheme.Fill(new Rect(r.xMax - len, r.y, len, th), c);
+            UiTheme.Fill(new Rect(r.xMax - th, r.y, th, len), c);
+            UiTheme.Fill(new Rect(r.x, r.yMax - th, len, th), c);
+            UiTheme.Fill(new Rect(r.x, r.yMax - len, th, len), c);
+            UiTheme.Fill(new Rect(r.xMax - len, r.yMax - th, len, th), c);
+            UiTheme.Fill(new Rect(r.xMax - th, r.yMax - len, th, len), c);
+            if (current) UiTheme.Fill(r, new Color(UiTheme.Accent.r, UiTheme.Accent.g, UiTheme.Accent.b, 0.07f));
+        }
+
+        /// <summary>Screen-space box of a world bounds, in GUI coordinates.</summary>
+        static Rect ScreenRect(Camera cam, Bounds b)
+        {
+            float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+            for (int i = 0; i < 8; i++)
+            {
+                var corner = new Vector3(
+                    (i & 1) == 0 ? b.min.x : b.max.x,
+                    (i & 2) == 0 ? b.min.y : b.max.y,
+                    (i & 4) == 0 ? b.min.z : b.max.z);
+                var p = cam.WorldToScreenPoint(corner);
+                if (p.z <= 0f) continue;
+                float x = p.x, y = Screen.height - p.y;
+                minX = Mathf.Min(minX, x);
+                maxX = Mathf.Max(maxX, x);
+                minY = Mathf.Min(minY, y);
+                maxY = Mathf.Max(maxY, y);
+            }
+            if (minX > maxX || minY > maxY) return new Rect(0, 0, 0, 0);
+            float pad = UiTheme.Px(10f);
+            return new Rect(minX - pad, minY - pad, maxX - minX + 2f * pad, maxY - minY + 2f * pad);
+        }
+
+        // ---- campaign over the bench
+
+        void DrawCampaign()
+        {
+            var t = UiTheme.T;
+            float w = Screen.width, h = Screen.height;
+            UiTheme.Fill(new Rect(0, 0, w, h), UiTheme.Scrim);
 
             float m = UiTheme.Px(UiTheme.Margin);
-            float navW = Mathf.Clamp(w * 0.3f, UiTheme.Px(500f), UiTheme.Px(600f));
-            var main = new Rect(navW + UiTheme.Px(UiTheme.S7), m, w - navW - UiTheme.Px(UiTheme.S7) - m, h - 2f * m);
+            var panel = new Rect(m, m, w - 2f * m, h - 2f * m);
+            UiTheme.Panel(panel);
+            var inner = UiTheme.Inset(panel, UiTheme.Px(32f), UiTheme.Px(UiTheme.S5));
 
-            float headerH = UiTheme.Px(40f), cardH = UiTheme.Px(124f), gap = UiTheme.Px(UiTheme.S3);
-            float cardsTop = main.y + headerH + UiTheme.Px(UiTheme.S4);
-            int rows = Mathf.CeilToInt(missionScenes.Length / (float)GridColumns);
-            float lowerTop = cardsTop + rows * (cardH + gap) + UiTheme.Px(UiTheme.S4);
-            float briefW = Mathf.Clamp(main.width * 0.4f, UiTheme.Px(460f), UiTheme.Px(600f));
-            // The recon window shows the 3D backdrop through the ground.
-            var recon = new Rect(main.x, lowerTop, main.width - briefW - UiTheme.Px(UiTheme.S5), main.yMax - lowerTop);
-            _recon = recon;
-            UiTheme.Background(recon);
-            UiTheme.Frame(recon, UiTheme.Border);
-            var tag = new Rect(recon.x + 1f, recon.y + 1f, UiTheme.Width("РАЗВЕДКА · ОБЪЕКТ", t.caption) + UiTheme.Px(UiTheme.S6), UiTheme.Px(34f));
-            UiTheme.Fill(tag, UiTheme.Surface);
-            UiTheme.Text(UiTheme.Inset(tag, UiTheme.Px(UiTheme.S4), 0f), "РАЗВЕДКА · ОБЪЕКТ", t.caption, UiTheme.TextSecondary);
-
-            DrawNav(new Rect(0, 0, navW, h));
-            DrawCampaign(main, headerH, cardsTop, cardH, gap);
-            DrawBriefing(new Rect(main.xMax - briefW, lowerTop, briefW, main.yMax - lowerTop));
-        }
-
-        void DrawNav(Rect r)
-        {
-            var t = UiTheme.T;
-            UiTheme.Fill(r, UiTheme.Surface);
-            UiTheme.Fill(new Rect(r.xMax - 1, 0, 1, r.height), UiTheme.Border);
-            float m = UiTheme.Px(UiTheme.Margin), x = m, width = r.width - m - UiTheme.Px(UiTheme.S7), y = UiTheme.Px(72f);
-            UiTheme.Text(new Rect(x, y, width, UiTheme.Px(26f)), "FPV · УДАРНЫЙ КОМПЛЕКС", t.caption, UiTheme.Accent);
-            UiTheme.TextFit(new Rect(x, y + UiTheme.Px(26f), width, UiTheme.Px(96f)), "MODERN DRONE", t.display, UiTheme.TextPrimary);
-            y += UiTheme.Px(168f);
-
-            float rowPad = UiTheme.Px(UiTheme.S5);
-            float listH = MenuGui.RowHeight(MenuGui.RowSize.Large) * _navRows.Count;
-            int nav = _inMissions ? 0 : _nav;
-            _gui.DrawRows(new Rect(x - rowPad, y, width + 2f * rowPad, listH), _navRows, ref nav, MenuGui.RowSize.Large, !_inMissions);
-            if (!_inMissions) _nav = nav;
-            else if (nav != 0) { _nav = nav; _inMissions = false; } // the mouse moved back into the navigation
-
-            float bottom = r.height - UiTheme.Px(UiTheme.S8);
-            float lh = UiTheme.Px(30f);
-            UiTheme.Fill(new Rect(x, bottom - UiTheme.Px(120f), width, 1f), UiTheme.Border);
-            UiTheme.KeyValue(new Rect(x, bottom - UiTheme.Px(104f), width, lh), "УПРАВЛЕНИЕ", DeviceSummary(), UiTheme.TextBody);
-            UiTheme.KeyValue(new Rect(x, bottom - UiTheme.Px(104f) + lh, width, lh), "ДРОН ИЗ АНГАРА", SavedDrone(), UiTheme.TextBody);
-            string ok = ControlInput.Key("Enter", "A"), back = ControlInput.Key("Esc", "B");
-            var prompts = new Rect(x, bottom - UiTheme.Px(36f), width, UiTheme.Px(36f));
-            if (_inMissions)
-            {
-                if (UiTheme.Prompts(prompts, false, ("←→↑↓", "задача"), (ok, "вылет"), (back, "назад")) == 2) _inMissions = false;
-            }
-            else UiTheme.Prompts(prompts, false, ("↑↓", "пункт"), (ok, "выбрать"));
-        }
-
-        void DrawCampaign(Rect main, float headerH, float cardsTop, float cardH, float gap)
-        {
-            var t = UiTheme.T;
-            var header = new Rect(main.x, main.y, main.width, headerH);
-            UiTheme.Text(header, "КАМПАНИЯ", t.heading, UiTheme.TextPrimary);
-            int done = DoneCount(), n = missionScenes.Length;
+            int n = missionScenes.Length, done = DoneCount();
+            var header = new Rect(inner.x, inner.y, inner.width, UiTheme.Px(44f));
+            UiTheme.Text(header, "КАМПАНИЯ", t.title, UiTheme.TextPrimary);
             float segW = UiTheme.Px(220f);
             UiTheme.Segments(new Rect(header.xMax - segW, header.center.y - UiTheme.Px(4f), segW, UiTheme.Px(8f)), n, done, UiTheme.Success);
             UiTheme.Text(new Rect(header.x, header.y, header.width - segW - UiTheme.Px(UiTheme.S4), header.height),
                 $"выполнено {done} из {n}", t.captionRight, UiTheme.TextSecondary);
 
-            float cw = (main.width - (GridColumns - 1) * gap) / GridColumns;
+            float briefW = Mathf.Clamp(inner.width * 0.34f, UiTheme.Px(420f), UiTheme.Px(560f));
+            var grid = new Rect(inner.x, header.yMax + UiTheme.Px(UiTheme.S4), inner.width - briefW - UiTheme.Px(UiTheme.S5),
+                inner.yMax - header.yMax - UiTheme.Px(UiTheme.S4) - UiTheme.Px(48f));
+            float gap = UiTheme.Px(UiTheme.S3);
+            int rows = Mathf.CeilToInt(n / (float)GridColumns);
+            float cw = (grid.width - (GridColumns - 1) * gap) / GridColumns;
+            float cardH = Mathf.Min(UiTheme.Px(132f), (grid.height - (rows - 1) * gap) / rows);
+
             for (int i = 0; i < n; i++)
             {
-                var r = new Rect(main.x + (i % GridColumns) * (cw + gap), cardsTop + (i / GridColumns) * (cardH + gap), cw, cardH);
+                var r = new Rect(grid.x + (i % GridColumns) * (cw + gap), grid.y + (i / GridColumns) * (cardH + gap), cw, cardH);
                 bool sel = i == _mission;
-                var state = UiTheme.StateOf(r, sel, _inMissions);
+                var state = UiTheme.StateOf(r, sel, true);
                 UiTheme.Item(r, state, raised: true, slideId: 0x6d1);
                 var p = Progress(i);
-                var inner = UiTheme.Inset(r, UiTheme.Px(20f), UiTheme.Px(14f));
-                var top = new Rect(inner.x, inner.y, inner.width, UiTheme.Px(24f));
+                var cell = UiTheme.Inset(r, UiTheme.Px(18f), UiTheme.Px(12f));
+                var top = new Rect(cell.x, cell.y, cell.width, UiTheme.Px(22f));
                 UiTheme.Text(top, $"{i + 1:00}", t.caption, sel ? UiTheme.Accent : UiTheme.TextSecondary);
-                // Status: a word with a square marker (filled = done).
                 bool attempted = p != null && p.attempts > 0;
                 if (attempted)
                 {
@@ -279,39 +495,77 @@ namespace ModernDrone.UI
                     UiTheme.Text(top, status, t.captionRight, sc);
                     UiTheme.Marker(new Rect(top.xMax - sw - UiTheme.Px(18f), top.y, UiTheme.Px(10f), top.height), sc, Completed(i));
                 }
-                UiTheme.TextFit(new Rect(inner.x, inner.y + UiTheme.Px(28f), inner.width, UiTheme.Px(38f)), missionNames[i], t.heading,
+                UiTheme.TextFit(new Rect(cell.x, cell.y + UiTheme.Px(26f), cell.width, UiTheme.Px(36f)), missionNames[i], t.heading,
                     state == UiState.Normal ? UiTheme.TextBody : UiTheme.TextPrimary);
-                string note = attempted ? $"лучший {p.bestScore} · попыток {p.attempts}" : "не начата";
-                UiTheme.Text(new Rect(inner.x, inner.yMax - UiTheme.Px(24f), inner.width, UiTheme.Px(24f)), note, t.caption, UiTheme.TextSecondary);
+                UiTheme.Text(new Rect(cell.x, cell.yMax - UiTheme.Px(22f), cell.width, UiTheme.Px(22f)),
+                    attempted ? $"лучший {p.bestScore} · попыток {p.attempts}" : "не начата", t.caption, UiTheme.TextSecondary);
 
                 if (Event.current.type == EventType.MouseDown && Event.current.button == 0 && r.Contains(Event.current.mousePosition))
                 {
-                    if (_inMissions && sel && Event.current.clickCount > 1) Launch();
+                    if (i == _mission && Event.current.clickCount > 1) Launch();
                     _mission = i;
-                    _inMissions = true;
                     Event.current.Use();
                 }
             }
+
+            DrawBriefing(new Rect(inner.xMax - briefW, grid.y, briefW, grid.height));
+
+            if (UiTheme.Prompts(new Rect(inner.x, inner.yMax - UiTheme.Px(36f), inner.width, UiTheme.Px(36f)), false,
+                    ("←→↑↓", "задача"), (ControlInput.Key("Enter", "A"), "вылет"), (ControlInput.Key("Esc", "B"), "на верстак")) == 2)
+                BackToBench();
         }
 
         void DrawBriefing(Rect r)
         {
             var t = UiTheme.T;
-            UiTheme.Panel(r);
-            var inner = UiTheme.Inset(r, UiTheme.Px(28f), UiTheme.Px(UiTheme.S5));
+            UiTheme.Fill(r, UiTheme.SurfaceRaised);
+            var inner = UiTheme.Inset(r, UiTheme.Px(24f), UiTheme.Px(UiTheme.S5));
+            int i = Mathf.Clamp(_mission, 0, missionNames.Length - 1);
             float y = inner.y;
-            UiTheme.Text(new Rect(inner.x, y, inner.width, UiTheme.Px(26f)), $"ЗАДАЧА {_mission + 1:00}", t.caption, UiTheme.Accent);
-            y += UiTheme.Px(30f);
-            float th = t.titleWrap.CalcHeight(new GUIContent(missionNames[_mission]), inner.width);
-            UiTheme.Text(new Rect(inner.x, y, inner.width, th), missionNames[_mission], t.titleWrap, UiTheme.TextPrimary);
+            UiTheme.Text(new Rect(inner.x, y, inner.width, UiTheme.Px(24f)), $"ЗАДАЧА {i + 1:00}", t.caption, UiTheme.Accent);
+            y += UiTheme.Px(28f);
+            float th = t.titleWrap.CalcHeight(new GUIContent(missionNames[i]), inner.width);
+            UiTheme.Text(new Rect(inner.x, y, inner.width, th), missionNames[i], t.titleWrap, UiTheme.TextPrimary);
             y += th + UiTheme.Px(UiTheme.S3);
 
-            var button = new Rect(inner.x, inner.yMax - UiTheme.Px(60f), inner.width, UiTheme.Px(60f));
-            // The record (attempts, best score) is on the mission card; the column is the briefing text.
-            string briefing = _mission < missionBriefings.Length ? missionBriefings[_mission] : "";
+            var button = new Rect(inner.x, inner.yMax - UiTheme.Px(56f), inner.width, UiTheme.Px(56f));
+            string briefing = i < missionBriefings.Length ? missionBriefings[i] : "";
             UiTheme.TextBlockFit(new Rect(inner.x, y, inner.width, button.y - y - UiTheme.Px(UiTheme.S5)), briefing, t.body, UiTheme.TextBody);
+            if (UiTheme.Button(button, "К ВЫЛЕТУ", true, true, ControlInput.Key("Enter", "A"))) Launch();
+        }
 
-            if (UiTheme.Button(button, "К ВЫЛЕТУ", true, _inMissions, _inMissions ? ControlInput.Key("Enter", "A") : null)) Launch();
+        // ---- log book over the bench
+
+        void DrawLog()
+        {
+            var t = UiTheme.T;
+            float w = Screen.width, h = Screen.height;
+            UiTheme.Fill(new Rect(0, 0, w, h), UiTheme.Scrim);
+            float pw = Mathf.Min(w * 0.6f, UiTheme.Px(900f));
+            var panel = new Rect((w - pw) * 0.5f, UiTheme.Px(UiTheme.Margin), pw, h - 2f * UiTheme.Px(UiTheme.Margin));
+            UiTheme.Panel(panel);
+            var inner = UiTheme.Inset(panel, UiTheme.Px(32f), UiTheme.Px(UiTheme.S5));
+
+            UiTheme.Text(new Rect(inner.x, inner.y, inner.width, UiTheme.Px(44f)), "ЖУРНАЛ ВЫЛЕТОВ", t.title, UiTheme.TextPrimary);
+            float y = inner.y + UiTheme.Px(60f), rowH = UiTheme.Px(40f);
+            for (int i = 0; i < missionScenes.Length; i++)
+            {
+                var p = Progress(i);
+                var row = new Rect(inner.x, y + i * rowH, inner.width, rowH);
+                UiTheme.Fill(new Rect(row.x, row.yMax - 1f, row.width, 1f), UiTheme.Border);
+                UiTheme.Text(new Rect(row.x, row.y, UiTheme.Px(40f), rowH), $"{i + 1:00}", t.caption, UiTheme.TextSecondary);
+                UiTheme.TextFit(new Rect(row.x + UiTheme.Px(48f), row.y, row.width * 0.5f, rowH), missionNames[i], t.label, UiTheme.TextBody);
+                string note = p == null || p.attempts == 0 ? "не начата" : $"лучший {p.bestScore} · попыток {p.attempts}";
+                UiTheme.Text(new Rect(row.x, row.y, row.width - UiTheme.Px(120f), rowH), note, t.captionRight, UiTheme.TextSecondary);
+                var sc = Completed(i) ? UiTheme.Success : p != null && p.attempts > 0 ? UiTheme.Warning : UiTheme.TextDisabled;
+                UiTheme.Marker(new Rect(row.xMax - UiTheme.Px(100f), row.y, UiTheme.Px(10f), rowH), sc, Completed(i));
+                UiTheme.Text(new Rect(row.xMax - UiTheme.Px(84f), row.y, UiTheme.Px(84f), rowH),
+                    Completed(i) ? "готово" : p != null && p.attempts > 0 ? "в работе" : "—", t.caption, sc);
+            }
+
+            if (UiTheme.Prompts(new Rect(inner.x, inner.yMax - UiTheme.Px(36f), inner.width, UiTheme.Px(36f)), false,
+                    (ControlInput.Key("Esc", "B"), "на верстак")) == 0)
+                BackToBench();
         }
 
         static string DeviceSummary()

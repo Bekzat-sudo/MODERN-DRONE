@@ -72,46 +72,41 @@ namespace ModernDrone.UI
             bool aircraft = drone.Config != null && drone.Config.fixedWing;
             var f = aircraft ? new Rect(0f, 0f, Screen.width, Screen.height) : Frame();
             float h = f.height;
-            float pad = h * 0.05f;
-            float line = _style.fontSize * 1.3f;
             bool lowBat = t.cellVoltage < lowCellVoltage;
 
             // An aeroplane (Hornet) has its own aircraft-style HUD instead of the Betaflight elements.
             if (aircraft) HornetHud.Draw(drone, _fpvCamera, f);
-            // Text elements, stacked in their slots in list order.
+            // Text elements sit on the character grid, each at its own cell (Betaflight's OSD tab layout).
             if (!aircraft)
-            foreach (OsdSlot slot in System.Enum.GetValues(typeof(OsdSlot)))
             {
-                if (slot == OsdSlot.Off) continue;
-                _lines.Clear();
-                foreach (var e in osd.entries)
-                    if (e.slot == slot) Text(e.item, t, lowBat, osd);
-                if (_lines.Count == 0) continue;
-                bool top = slot == OsdSlot.TopLeft || slot == OsdSlot.TopCenter || slot == OsdSlot.TopRight;
-                bool bottom = slot == OsdSlot.BottomLeft || slot == OsdSlot.BottomCenter || slot == OsdSlot.BottomRight;
-                bool left = slot == OsdSlot.TopLeft || slot == OsdSlot.MiddleLeft || slot == OsdSlot.BottomLeft;
-                bool right = slot == OsdSlot.TopRight || slot == OsdSlot.MiddleRight || slot == OsdSlot.BottomRight;
-                float y0 = top ? f.y + pad : bottom ? f.yMax - pad - line * _lines.Count : f.y + h * 0.5f - line * _lines.Count * 0.5f;
-                float x = left ? f.x + pad : right ? f.xMax - pad - 400f : f.center.x - 250f;
-                float width = left || right ? 400f : 500f;
-                var anchor = left ? TextAnchor.MiddleLeft : right ? TextAnchor.MiddleRight : TextAnchor.MiddleCenter;
-                // Middle slots sit in from the edge like Betaflight's speed / altitude columns.
-                if (slot == OsdSlot.MiddleLeft) x = f.x + f.width * 0.12f;
-                if (slot == OsdSlot.MiddleRight) x = f.xMax - f.width * 0.12f - 400f;
-                for (int k = 0; k < _lines.Count; k++)
+                float cw = f.width / OsdSettings.Cols, ch = f.height / OsdSettings.Rows;
+                int baseSize = _style.fontSize;
+                foreach (var e in osd.Active)
                 {
-                    var (text, color, icon) = _lines[k];
-                    var r = new Rect(x, y0 + k * line, width, line);
-                    if (icon >= 0f)
+                    if (!e.on) continue;
+                    _lines.Clear();
+                    Text(e.item, t, lowBat, osd);
+                    if (_lines.Count == 0) continue;
+                    if (e.blink && Warned(e.item, t, lowBat) && !BlinkOn) continue;
+                    _style.fontSize = baseSize * Mathf.Clamp(e.size, 1, 2);
+                    float lh = _style.fontSize * 1.3f;
+                    var tint = OsdPalette.Get(e.color);
+                    for (int k = 0; k < _lines.Count; k++)
                     {
-                        // The symbol sits on the text's leading side.
-                        float tw = _style.CalcSize(new GUIContent(text)).x, iw = line * 0.45f;
-                        float tx = anchor == TextAnchor.MiddleLeft ? r.x + iw * 1.6f : anchor == TextAnchor.MiddleRight ? r.xMax - tw : r.center.x - tw * 0.5f + iw * 0.8f;
-                        BatteryIcon(new Rect(tx - iw * 1.6f, r.y + line * 0.2f, iw, line * 0.62f), icon, color);
-                        if (anchor == TextAnchor.MiddleLeft) r.x += iw * 1.6f;
-                        else if (anchor == TextAnchor.MiddleCenter) r.x += iw * 0.8f;
+                        var (text, color, icon) = _lines[k];
+                        // A warning colour (red) wins over the element's own colour.
+                        var ink = color == Color.red ? color : e.color == 0 ? color : tint;
+                        float x = f.x + e.col * cw, y = f.y + (e.row + k) * ch;
+                        var r = new Rect(x, y, Mathf.Max(cw * 12f, 400f), Mathf.Max(lh, ch));
+                        if (icon >= 0f)
+                        {
+                            float iw = lh * 0.45f;
+                            BatteryIcon(new Rect(r.x, r.y + lh * 0.2f, iw, lh * 0.62f), icon, ink);
+                            r.x += iw * 1.6f;
+                        }
+                        Label(r, text, ink);
                     }
-                    Label(r, text, color, anchor);
+                    _style.fontSize = baseSize;
                 }
             }
 
@@ -153,6 +148,19 @@ namespace ModernDrone.UI
                 var r = new Rect(f.x, h * 0.62f, f.width, _big.fontSize * 1.4f);
                 Shadowed(r, warning, _big, t.crashed || lowBat || drone.Failsafe || linkNow.cableCut || (VideoFeed.HasLink && linkNow.control < 0.3f) || drone.ArmBlock != ArmBlockReason.None ? Color.red : textColor);
             }
+        }
+
+        /// <summary>True while this element's own warning is up, so a blinking element hides every other blink.</summary>
+        bool Warned(OsdItem item, in DroneTelemetry t, bool lowBat)
+        {
+            var link = VideoFeed.HasLink ? VideoFeed.Current : default;
+            return item switch
+            {
+                OsdItem.Voltage => lowBat,
+                OsdItem.Link => VideoFeed.HasLink && (link.control < 0.3f || link.cableCut || (link.type == LinkType.Fiber && link.cableUsed > link.spoolLength * 0.85f)),
+                OsdItem.FlightMode => drone.Failsafe,
+                _ => false
+            };
         }
 
         /// <summary>Lines one OSD element contributes to its slot.</summary>

@@ -75,5 +75,54 @@ namespace ModernDrone.Tests
             foreach (PilotAction a in System.Enum.GetValues(typeof(PilotAction)))
                 Assert.IsTrue(System.Array.Exists(defaults, b => b.action == a), $"no default for {a}");
         }
-    }
+    
+        // ---- mouse as a virtual stick
+
+        [Test]
+        public void MouseStick_WithoutReturn_HoldsWhereThePilotLeavesIt()
+        {
+            var stick = VirtualStick.Step(Vector2.zero, new Vector2(250f, 0f), 0.002f, 0f, 1f / 60f);
+            Assert.AreEqual(0.5f, stick.x, 1e-4f);
+            // No movement for a whole second: the stick stays out.
+            for (int i = 0; i < 60; i++) stick = VirtualStick.Step(stick, Vector2.zero, 0.002f, 0f, 1f / 60f);
+            Assert.AreEqual(0.5f, stick.x, 1e-4f);
+        }
+
+        [Test]
+        public void MouseStick_ReturnDoesNotEatTheFrameItArrivesIn()
+        {
+            // The return is spent on where the stick already was, so a swipe from centre lands in full.
+            var stick = VirtualStick.Step(Vector2.zero, new Vector2(250f, 0f), 0.002f, 2.5f, 1f / 60f);
+            Assert.AreEqual(0.5f, stick.x, 1e-4f);
+        }
+
+        [Test]
+        public void MouseStick_ReturnPullsAStillMouseBackToCentre()
+        {
+            var stick = new Vector2(0.5f, 0f);
+            for (int i = 0; i < 13; i++) stick = VirtualStick.Step(stick, Vector2.zero, 0.002f, 2.5f, 1f / 60f);
+            Assert.AreEqual(0f, stick.x, 1e-4f);
+        }
+
+        [Test]
+        public void MouseStick_NeverLeavesTheCircle()
+        {
+            var stick = VirtualStick.Step(Vector2.zero, new Vector2(5000f, 5000f), 0.002f, 0f, 1f / 60f);
+            Assert.LessOrEqual(stick.magnitude, 1f + 1e-4f);
+        }
+
+        [Test]
+        public void MouseStick_SpeedToHold_ShowsWhyTheOldReturnWasUnusable()
+        {
+            // The shipped 2.5 per second asked for 625 px/s without pause just to hold half deflection.
+            Assert.AreEqual(625f, VirtualStick.SpeedToHold(0.5f, 0.002f, 2.5f), 1e-3f);
+            Assert.AreEqual(0f, VirtualStick.SpeedToHold(0.5f, 0.002f, 0f), 1e-3f);
+        }
+
+        [Test]
+        public void Settings_DefaultToAStickThatHoldsItsPosition()
+        {
+            Assert.AreEqual(0f, new ControlSettings().mouseReturn, 1e-6f);
+        }
+}
 }

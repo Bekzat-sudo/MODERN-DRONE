@@ -22,6 +22,7 @@ namespace ModernDrone.UI
         int _tab;
         int _selected;
         CalibrationWizard _wizard;
+        OsdEditor _osdEditor;
 
         // Rebinding capture
         Action<string> _capture;
@@ -32,7 +33,10 @@ namespace ModernDrone.UI
         public bool Closed { get; private set; }
 
         /// <summary>True while waiting for a key/button or running calibration: hosts must not react to Esc etc.</summary>
-        public bool IsCapturing => _capture != null || _wizard != null;
+        public bool IsCapturing => _capture != null || _wizard != null || EditorOpen;
+
+        /// <summary>True while the OSD layout editor is open (it takes the whole panel and handles Esc itself).</summary>
+        bool EditorOpen => _osdEditor != null && !_osdEditor.Closed;
 
         public SettingsMenu(MenuGui gui)
         {
@@ -42,16 +46,23 @@ namespace ModernDrone.UI
 
         static ControlSettings S => ControlSettings.Current;
 
-        public void Open()
+        /// <summary>Opens the panel; <paramref name="tab"/> picks the tab to land on (7 = OSD).</summary>
+        public void Open(int tab = 0)
         {
             Closed = false;
-            _tab = 0;
+            _tab = Mathf.Clamp(tab, 0, Tabs.Length - 1);
             _selected = 0;
             BuildRows();
         }
 
         public void Update()
         {
+            if (EditorOpen)
+            {
+                _osdEditor.Update();
+                if (_osdEditor.Closed) BuildRows();
+                return;
+            }
             if (_wizard != null)
             {
                 _wizard.Update();
@@ -149,7 +160,7 @@ namespace ModernDrone.UI
             _rows.Add(MenuRow.Header("Мышь — тангаж и крен (виртуальный стик)"));
             _rows.Add(MenuRow.Slider("Чувствительность наклонов", () => S.mouseSensitivity * 1000f, v => S.mouseSensitivity = v / 1000f, 0.25f, 10f, 0.25f, "0.00"));
             _rows.Add(MenuRow.Slider("Возврат в центр, /с", () => S.mouseReturn, v => S.mouseReturn = v, 0f, 10f, 0.5f, "0.0"));
-            _rows[_rows.Count - 1].Note = "Как быстро виртуальный стик сам возвращается в центр. 0 — держит положение, как стик без пружины.";
+            _rows[_rows.Count - 1].Note = "Как быстро виртуальный стик сам возвращается в центр. 0 — держит положение, как стик со снятыми пружинами; центр по средней кнопке мыши. Большое значение съедает ввод быстрее, чем он набирается, и мышью получается только дёргать.";
             _rows.Add(MenuRow.Choice("Тангаж: мышь вверх", new[] { "нос вниз (как стик FPV)", "нос вверх" }, () => S.mousePitchUpIsNoseUp ? 1 : 0, v => S.mousePitchUpIsNoseUp = v == 1));
             _rows.Add(MenuRow.Toggle("Инверсия крена", () => S.mouseInvertRoll, v => S.mouseInvertRoll = v));
             _rows.Add(MenuRow.Header("Клавиатура"));
@@ -349,38 +360,30 @@ namespace ModernDrone.UI
             _rows.Add(MenuRow.Toggle("Кадр 4:3 (как в очках)", () => S.frame43, v => { S.frame43 = v; ControlSettings.NotifyChanged(); }));
         }
 
-        static readonly string[] SlotNames = { "выкл", "слева сверху", "сверху", "справа сверху", "слева", "справа", "слева снизу", "снизу", "справа снизу" };
-
-        static readonly (OsdItem item, string label)[] OsdItems =
-        {
-            (OsdItem.FlightMode, "Режим полёта"), (OsdItem.InputSource, "Устройство управления"), (OsdItem.Link, "Связь (LQ / видео / катушка)"),
-            (OsdItem.Timer, "Время полёта"), (OsdItem.Heading, "Курс"), (OsdItem.Voltage, "Напряжение"), (OsdItem.Current, "Ток"),
-            (OsdItem.UsedMah, "Израсходовано мА·ч"), (OsdItem.Throttle, "Газ"), (OsdItem.Speed, "Скорость"), (OsdItem.Altitude, "Высота"),
-            (OsdItem.VerticalSpeed, "Вертикальная скорость"), (OsdItem.HomeDistance, "До точки взлёта"), (OsdItem.CraftName, "Позывной"),
-        };
-
         static char CraftNameChar(char c)
         {
             c = char.ToUpperInvariant(c);
             return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || " -_.!".IndexOf(c) >= 0 ? c : '\0';
         }
 
-        /// <summary>OSD layout: a preset, then a slot for every element and the graphic overlays.</summary>
+        /// <summary>OSD: the profile in use, the layout editor, the call sign and the graphic overlays.</summary>
         void OsdRows()
         {
             var osd = S.osd;
-            _rows.Add(MenuRow.Header("Пресет"));
-            _rows.Add(new MenuRow("Минимальный") { Activate = () => { osd.entries = OsdSettings.Minimal(); BuildRows(); }, Note = "Как на ударных FPV: только самое нужное для удара." });
-            _rows.Add(new MenuRow("Полный") { Activate = () => { osd.entries = OsdSettings.Full(); BuildRows(); }, Note = "Все элементы, раскладка как в Betaflight." });
-            _rows.Add(MenuRow.Header("Элементы и их место"));
-            foreach (var (item, label) in OsdItems)
-            {
-                var it = item;
-                _rows.Add(MenuRow.Choice(label, SlotNames, () => (int)osd.SlotOf(it), v => osd.SetSlot(it, (OsdSlot)v)));
-            }
+            osd.EnsureProfiles();
+            _rows.Add(MenuRow.Header("Раскладка"));
+            var names = new string[osd.ProfileCount];
+            for (int i = 0; i < names.Length; i++) names[i] = $"{i + 1} {osd.ProfileName(i)}";
+            _rows.Add(MenuRow.Choice("Профиль", names, () => osd.profile, v => { osd.SelectProfile(v); Changed(); }));
+            _rows[_rows.Count - 1].Note = "Три профиля, как в Betaflight: своя раскладка под удар, разведку и гонку.";
+            int on = 0;
+            foreach (var e in osd.Active) if (e.on) on++;
+            int shown = on;
+            _rows.Add(MenuRow.Button("Редактор раскладки", OpenOsdEditor, () => $"{shown} элементов"));
+            _rows[_rows.Count - 1].Note = "Перетаскивание элементов по символьной сетке 30 x 16, цвет, размер и мигание — как во вкладке OSD в Betaflight Configurator.";
             // Betaflight craft name: up to 16 characters, shown upper case; analog OSD fonts hold only Latin letters,
             // digits and a few signs (MAX7456 character set).
-            _rows.Add(MenuRow.Text("Текст позывного", () => osd.craftName, v => osd.craftName = v, 16, CraftNameChar));
+            _rows.Add(MenuRow.Text("Позывной", () => osd.craftName, v => osd.craftName = v, 16, CraftNameChar));
             _rows[_rows.Count - 1].Note = "Enter — редактировать. Латиница, цифры и « -_.!», до 16 символов: шрифт аналогового OSD (MAX7456) другого не умеет.";
             _rows.Add(MenuRow.Header("Графика"));
             _rows.Add(MenuRow.Toggle("Прицел", () => osd.crosshair, v => osd.crosshair = v));
@@ -398,6 +401,12 @@ namespace ModernDrone.UI
             _rows.Add(MenuRow.Toggle("Боковые шкалы горизонта", () => osd.sidebars, v => osd.sidebars = v));
             _rows.Add(MenuRow.Toggle("Ось заряда", () => osd.chargeAxis, v => osd.chargeAxis = v));
             _rows.Add(MenuRow.Toggle("Предупреждения (батарея, связь)", () => osd.warnings, v => osd.warnings = v));
+        }
+
+        void OpenOsdEditor()
+        {
+            _osdEditor ??= new OsdEditor(_gui);
+            _osdEditor.Open();
         }
 
         void RateRows(string axis, Func<AxisRates> get, Action<AxisRates> set)
@@ -461,6 +470,11 @@ namespace ModernDrone.UI
             float rowPad = UiTheme.Px(UiTheme.S5);
             var body = new Rect(inner.x - rowPad, tabs.yMax + UiTheme.Px(UiTheme.S4), inner.width + 2f * rowPad - UiTheme.Px(UiTheme.S4), note.y - tabs.yMax - UiTheme.Px(UiTheme.S5));
 
+            if (EditorOpen)
+            {
+                _osdEditor.Draw(panel);
+                return;
+            }
             if (_wizard != null)
             {
                 DrawWizard(new Rect(inner.x, tabs.y, inner.width, note.yMax - tabs.y));
