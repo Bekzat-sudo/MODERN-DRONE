@@ -7,10 +7,10 @@ allowed-tools: Read, Grep, Glob, Bash, WebSearch, WebFetch
 
 # Explore
 
-## 1. The graph comes before grep
+## 1. The graph first, when there is one
 
 The repo carries a graphify knowledge graph of the game code in `graphify-out/` (generated, not
-committed; scope set by `.graphifyignore`). Use it first — it answers "what touches this" in one
+committed; scope set by `.graphifyignore`). Where it exists it answers "what touches this" in one
 call where grep takes ten:
 
 ```bash
@@ -22,9 +22,14 @@ graphify path "<A>" "<B>"
 `graphify-out/GRAPH_REPORT.md` names the hub classes — `VehicleDamageModel`, `MissionController`,
 `DroneController`. A change to a hub is never local; read its dependents before you plan.
 
-If `graphify-out/` is missing, build it from the repo root with `graphify update .` (AST only,
-no LLM, no API key). If graphify is not installed, say so in your report and fall back to Grep —
-do not pretend you consulted the graph.
+**`graphify-out/` is absent in every fresh worktree**, and often in the main checkout too: it is
+generated and not committed. Building it is the orchestrator's job, in the main checkout — a
+read-only worker never runs `graphify update .`.
+
+So: try `graphify query` once. If it answers, use it. If the directory is missing or graphify is
+not installed, go straight to Grep. That is the sanctioned route and not a degraded one — do not
+report it, do not apologise for it, and write no preamble: the report format has no room for one.
+The only thing you may never do is claim a graph you did not consult.
 
 ## 2. Then read, narrowly
 
@@ -34,7 +39,8 @@ do not pretend you consulted the graph.
   a "number" question is usually answered by an asset, not by code.
 - Scenes are generated. `Editor/*SceneBuilder.cs` and `Editor/VehicleCatalog.cs` are the truth,
   not the `.unity` files.
-- Read the file at the line the graph gave you. Do not read whole large files to "get context".
+- Read the file at the line the graph or Grep gave you. Do not read whole large files to "get
+  context" — but §5 binds: a line you never printed is a line you may not cite.
 
 ## 3. Report what covers it
 
@@ -49,10 +55,30 @@ carry the URL back so it lands in a commit message or a code comment.
 
 - Keep numbers at the level of publicly reported figures.
 - A figure chosen for balance rather than realism must be reported as deliberately abstract, so it
-  gets marked as such in the code.
-- Two independent sources beat one. A forum post is not a source.
+  gets marked as such in the code. Saying "no public figure exists for this" is a complete answer,
+  not a failure.
+- **Every figure in SOURCES carries a sentence quoted from the page you fetched.** No quote, no
+  SOURCES entry. The quote is what tells a figure you read apart from one you remembered.
+- **A page that 403s, times out, or returns an empty body was not read.** Its figure goes to
+  UNKNOWN with the URL and what happened — never to SOURCES.
+- **One source you opened beats two you cited.** Do not reach for a second URL to look thorough:
+  an unread second link is what turns a sound brief into a wrong one.
+- A forum post is not a source. A vendor's own page is a source for what the vendor claims, and
+  must be reported as the vendor's claim, not as a measurement.
 
-## 5. Never invent
+## 5. Cite only what you printed
 
-A file path, a line number, a class name or a figure you did not verify is worse than "UNKNOWN".
-Write UNKNOWN.
+"Do not invent" is a prohibition, not a method. The method:
+
+- **Cite only a line you have printed in this session**, in Grep output or a Read. A number
+  inferred from nearby output lands near the right symbol instead of on it.
+- **Cite the single line a symbol is declared on, never a range.** A range is where a near miss
+  hides: `DroneController.cs:269-273` reads as careful while the method sits at 220.
+- Get the number from a search that prints it, then cite that number:
+
+```bash
+grep -n "TotalMass" Assets/_Project/Scripts/Drone/DroneController.cs
+```
+
+- A file path, a class name or a figure you did not verify is worse than "UNKNOWN". Write
+  UNKNOWN.

@@ -35,4 +35,7 @@ NEEDS TESTING
 
 FOUND (written to docs/issues.md, not fixed)
 - <...>
+
+NOTES (how you worked, and any caveat — put it here, not in a section of your own)
+- <...>
 ```

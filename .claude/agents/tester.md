@@ -27,7 +27,7 @@ FAILURES
 COMPILE ERRORS
 - <verbatim>
 
-NOTES
+NOTES   (how you worked, and any caveat — put it here, not in a section of your own)
 - <e.g. Library/ was rebuilt, run took 6 min>
 ```
 

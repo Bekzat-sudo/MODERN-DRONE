@@ -49,8 +49,20 @@ Unity-specific things that bite here:
 ## C. How to report
 
 Every finding is a concrete failure: **inputs or state → wrong output or crash**, with
-`file:line`. No style preferences, no "consider extracting". Problems that were already there
-before the diff go under PRE-EXISTING.
+`file:line`. No style preferences, no "consider extracting".
 
-If the diff is clean, say it is clean and name what you checked. A review that invents findings
-to look thorough is worse than no review.
+Every check from A and B lands in exactly one place:
+
+| the check | where it goes |
+|---|---|
+| fails because of this diff | BLOCKING |
+| fails because of code the diff did not touch | PRE-EXISTING |
+| an older defect the diff newly makes produce a wrong result | both: the diff's part BLOCKING, the cause PRE-EXISTING |
+| passes | NOTHING FOUND IN, named |
+| you could not run it | NOTHING FOUND IN, with why |
+
+**A rule you checked and found kept is not a rule break.** Listing it under RULE BREAKS to show
+you looked is the most common way this report goes wrong.
+
+If the whole diff is clean, say it is clean and name what you checked. A review that invents
+findings to look thorough is worse than no review.
