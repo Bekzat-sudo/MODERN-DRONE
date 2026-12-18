@@ -66,7 +66,7 @@
 
 ## Workflow
 - The Unity Editor runs on this folder (main checkout); edit files here, not in `.claude/worktrees`.
-- Remote: https://github.com/Bekzat-sudo/MODERN-DRONE
+- Remote: https://github.com/KIngOFsta/MODERN-DRONE
 
 ## Rule: verify against sources
 - Before every change or addition to game mechanics (flight physics, link/EW behaviour, damage rules) or to
