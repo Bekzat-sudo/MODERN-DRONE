@@ -51,3 +51,25 @@ caveats — exactly what the shape was meant to prevent. A report format with no
 does not stop caveats; it stops them being findable.
 **Source:** this repo's own run.
 **Touches:** all four files in `.claude/agents/`
+
+## 2026-12-19 — The orchestra loads; the smoke run failed on a stale checkout, not on nesting
+
+**Why:** The first smoke run reported that nothing loaded — no agents, no project skills, no
+`CLAUDE_CODE_SUBAGENT_MODEL` — and blamed the worktree's position inside the project's own
+`.claude/worktrees/`. Two probes settled it. The main checkout had simply never been pulled: it
+fast-forwarded `e29bbf9` → `0068d24`, 14 files, no collision with its 45 dirty Unity assets. A
+session started in the worktree afterwards registered all four agents, dispatched `researcher` and
+got a real finding back (`GameLayers`, line 8), listed all five skills, and had
+`CLAUDE_CODE_SUBAGENT_MODEL=haiku` set. Nesting does not defeat discovery.
+
+The ordering is the evidence, and it carries one caveat worth keeping: the worktree saw nothing
+while the main checkout had no `.claude/`, and saw everything once it did. That points at project
+config in a worktree resolving against the **main checkout**, not the worktree's own copy — which
+is why `issues.md` still carries that question. Until it is answered, change `.claude/` in the main
+checkout, not in a worktree.
+
+What could not be measured: `claude -p` will not start from inside an app session or from a
+subagent of one — the stored OAuth session is expired, and only `claude auth login` in a terminal
+fixes it. Every fresh-process probe in this round failed on that.
+**Source:** this repo's own sessions; no public claim involved.
+**Touches:** `docs/issues.md`, and the whole of `.claude/`
