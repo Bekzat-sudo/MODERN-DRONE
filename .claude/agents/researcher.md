@@ -18,7 +18,7 @@ Your job, in order:
 3. When the brief concerns flight physics, link/EW behaviour, damage rules, or vehicle/drone
    characteristics, you MUST also check public sources on the internet (docs, specs, reputable
    articles) and return the URLs. This is a hard rule of the project (`CLAUDE.md`).
-4. Report back in this shape, and nothing else:
+4. Report back in this shape:
 
 ```
 FINDINGS
@@ -34,6 +34,11 @@ SOURCES          (only for mechanics/stat questions)
 - <title> — <URL> — <the figure it supports>
 
 UNKNOWN          (what you could not establish; say so, never guess)
+- <...>
+
+NOTES            (how you worked: a tool that failed you, a page that would not load,
+                  a caveat on a figure — anything that does not fit above goes HERE,
+                  not in a new section of your own)
 - <...>
 ```
 
