@@ -83,3 +83,45 @@
   `DroneController`).
 - After every code change, update it from the repo root: `graphify update .` (AST only, no LLM or API key).
   Use `graphify update . --force` after deleting or merging classes (the update refuses to shrink the graph otherwise).
+
+## The orchestra (how work is run here)
+
+This repo is set up as an orchestrator + workers. **Opus plans, briefs and verifies; Haiku workers
+do the volume.** Configured in `.claude/settings.json` (`model: opus`, `effortLevel: xhigh`,
+`CLAUDE_CODE_SUBAGENT_MODEL: haiku`, `autoCompactWindow: 400000`).
+
+Workers live in `.claude/agents/`, each bound to one skill in `.claude/skills/`:
+
+| Agent        | Job      | Skill         | Writes files |
+|--------------|----------|---------------|--------------|
+| `researcher` | research | `explore`     | no           |
+| `builder`    | build    | `unity-code`  | yes          |
+| `tester`     | test     | `test-runner` | no           |
+| `reviewer`   | review   | `review-pass` | no           |
+
+`reflect` is the fifth skill: it rewrites the other skills from what went wrong, and only the
+orchestrator runs it.
+
+### The loop
+
+1. **Goal.** State the goal and what "done" means (usually: the suites are green) before dispatching.
+2. **Research.** Dispatch `researcher` for anything not already read this session. One brief per
+   question; independent questions go out in parallel in the same message.
+3. **Plan.** Opus writes the plan and splits it into briefs that do not touch the same files.
+   Two builders never share a file.
+4. **Build.** Dispatch `builder` per brief, in parallel where the file sets are disjoint.
+5. **Check — this is the part that is not optional.** Every worker result is verified before it is
+   believed: read the diff, run `tester`, dispatch `reviewer`. A worker's report is a claim, not
+   evidence. A failed check goes back as a new brief with the failure text in it, not as "try again".
+6. **Log.** Append to `docs/progress.md`; anything decided and non-obvious to `docs/decisions.md`;
+   anything noticed but out of scope to `docs/issues.md`.
+7. **Reflect.** At the end of a session, run the `reflect` skill so this session's mistakes become
+   next session's rules.
+
+### Rules for the orchestrator
+
+- Workers get briefs, not the conversation. A brief names the files, the goal, the constraint, and
+  what the report must contain.
+- Scope is the orchestrator's to set. A worker that finds something extra writes it to
+  `docs/issues.md` and stops.
+- Never report a result as done on a worker's word alone — check it.
